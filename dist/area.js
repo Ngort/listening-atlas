@@ -60,9 +60,8 @@ function overlaps(a, b) {
 }
 
 // Measure clearance across the entire label, including sharp changes at bin edges.
-export function placeLabels(bands, widths, bounds) {
-  const { left, right, top, bottom } = bounds
-  const anchors = []
+export function placeLabels(bands, widths, bounds, calloutSizes = []) {
+  const { left, right, top } = bounds
   const placed = [],
     pending = []
   bands.forEach((band, i) => {
@@ -80,6 +79,7 @@ export function placeLabels(bands, widths, bounds) {
       const thick = at.bottom - at.top
       if (thick > 0 && (!anchor || thick > anchor.thick))
         anchor = { x: pos, y: (at.top + at.bottom) / 2, thick }
+      if (width > right - left) continue
       const x = clamp(pos, left + width / 2, right - width / 2)
       const start = x - width / 2,
         end = x + width / 2
@@ -99,41 +99,41 @@ export function placeLabels(bands, widths, bounds) {
       )
         best = { ...box, clearance }
     }
-    if (anchor) anchors.push({ i, width, anchor })
     if (best) placed.push(best)
     else if (anchor) pending.push({ i, width, anchor })
   })
-  for (const { i, width, anchor } of pending) {
-    let best = null
-    const xs = new Set([
-      clamp(anchor.x, left + width / 2, right - width / 2),
-      left + width / 2,
-      right - width / 2,
-    ])
-    for (let x = left + width / 2; x <= right - width / 2; x += 12) xs.add(x)
-    for (const x of xs) {
-      for (
-        let y = top + labelHeight / 2;
-        y <= bottom - labelHeight / 2;
-        y += 5
-      ) {
-        const box = { i, width, x, y, anchor }
-        if (placed.some((p) => overlaps(p, box))) continue
-        const cost = Math.hypot(x - anchor.x, y - anchor.y)
-        if (!best || cost < best.cost) best = { ...box, cost }
-      }
+  // Pack the overflow labels in anchor order. Add rows above the plot only as needed.
+  const rows = []
+  const gap = 8
+  for (const item of pending.sort((a, b) => a.anchor.x - b.anchor.x)) {
+    const size = calloutSizes[item.i] ?? {
+      width: Math.min(item.width, right - left),
+      height: labelHeight,
     }
-    if (best) placed.push(best)
+    let row = rows.find((r) => r.used + gap + size.width <= right - left)
+    if (!row) {
+      row = { items: [], used: 0, height: 0 }
+      rows.push(row)
+    }
+    row.used += (row.items.length ? gap : 0) + size.width
+    row.height = Math.max(row.height, size.height)
+    row.items.push({ ...item, ...size })
   }
-  if (placed.length < anchors.length) {
-    // At narrow widths, reserve a collision-free row for every visible layer.
-    const rows = anchors.sort((a, b) => a.anchor.y - b.anchor.y)
-    const step = (bottom - top) / rows.length
-    return rows.map((item, j) => ({
-      ...item,
-      x: clamp(item.anchor.x, left + item.width / 2, right - item.width / 2),
-      y: top + (j + 0.5) * step,
-    }))
+  let rowBottom = top - 14
+  for (const row of rows) {
+    let nextLeft = left,
+      remaining = row.used
+    for (const item of row.items) {
+      const x = clamp(
+        item.anchor.x,
+        nextLeft + item.width / 2,
+        right - remaining + item.width / 2,
+      )
+      placed.push({ ...item, x, y: rowBottom - item.height / 2 })
+      nextLeft = x + item.width / 2 + gap
+      remaining -= item.width + gap
+    }
+    rowBottom -= row.height + gap
   }
   return placed
 }
@@ -164,18 +164,57 @@ export function labelBands(svg, bands, names, colors, bounds) {
     ruler.textContent = text
     return ruler.getComputedTextLength?.() || text.length * 7.3
   }
-  const maxWidth = Math.min(235, (bounds.right - bounds.left) * 0.55)
-  const labels = names.map((name) => {
-    if (measure(name) + 10 <= maxWidth) return name
-    const chars = Array.from(name)
-    while (chars.length && measure(chars.join('') + '…') + 10 > maxWidth)
-      chars.pop()
-    return chars.join('') + '…'
+  const padding = 10,
+    lineStep = 16,
+    plotWidth = bounds.right - bounds.left
+  const widths = names.map((name) => Math.ceil(measure(name)) + padding)
+  // Wrap long album and artist names in the callout so the full name remains readable.
+  const lines = names.map((name, i) => {
+    if (widths[i] <= plotWidth) return [name]
+    const result = []
+    let line = ''
+    for (const word of name.split(/\s+/)) {
+      const next = line ? line + ' ' + word : word
+      if (measure(next) + padding <= plotWidth) {
+        line = next
+        continue
+      }
+      if (line) result.push(line)
+      line = ''
+      for (const char of word) {
+        if (line && measure(line + char) + padding > plotWidth) {
+          result.push(line)
+          line = ''
+        }
+        line += char
+      }
+    }
+    if (line) result.push(line)
+    return result
   })
-  const widths = labels.map((text) => Math.ceil(measure(text)) + 10)
+  const calloutSizes = lines.map((parts) => ({
+    width: Math.min(
+      plotWidth,
+      Math.ceil(Math.max(...parts.map(measure))) + padding,
+    ),
+    height: labelHeight + (parts.length - 1) * lineStep,
+  }))
   ruler.remove()
-  const positions = placeLabels(bands, widths, bounds)
-  for (const { i, anchor, x, y, width } of positions) {
+  const positions = placeLabels(bands, widths, bounds, calloutSizes)
+  const viewTop = Math.min(
+    0,
+    ...positions
+      .filter((p) => p.anchor)
+      .map((p) => Math.floor(p.y - p.height / 2 - 5)),
+  )
+  if (viewTop < 0) {
+    const [, , width, height] = svg
+      .getAttribute('viewBox')
+      .split(/\s+/)
+      .map(Number)
+    svg.setAttribute('viewBox', [0, viewTop, width, height - viewTop].join(' '))
+  }
+  for (const { i, anchor, x, y, width, height } of positions) {
     if (!anchor) continue
     const ax = anchor.x,
       ay = anchor.y
@@ -185,7 +224,7 @@ export function labelBands(svg, bands, names, colors, bounds) {
         x1: ax,
         y1: ay,
         x2: clamp(ax, x - width / 2, x + width / 2),
-        y2: clamp(ay, y - labelHeight / 2, y + labelHeight / 2),
+        y2: y + height / 2,
         stroke: colors[i],
         'stroke-width': 1.3,
       },
@@ -197,16 +236,23 @@ export function labelBands(svg, bands, names, colors, bounds) {
       group,
     )
   }
-  for (const { i, x, y, width } of positions) {
-    const label = node('g', { 'data-series': names[i] }, group)
+  for (const { i, x, y, width, height = labelHeight, anchor } of positions) {
+    const label = node(
+      'g',
+      {
+        'data-series': names[i],
+        'data-placement': anchor ? 'above' : 'inside',
+      },
+      group,
+    )
     node('title', {}, label).textContent = names[i]
     node(
       'rect',
       {
         x: x - width / 2,
-        y: y - labelHeight / 2,
+        y: y - height / 2,
         width,
-        height: labelHeight,
+        height,
         rx: 4,
         fill: colors[i],
         stroke: '#fff',
@@ -214,10 +260,17 @@ export function labelBands(svg, bands, names, colors, bounds) {
       },
       label,
     )
-    node(
+    const text = node(
       'text',
-      { x, y: y + 4.5, 'text-anchor': 'middle', fill: labelInk(colors[i]) },
+      { 'text-anchor': 'middle', fill: labelInk(colors[i]) },
       label,
-    ).textContent = labels[i]
+    )
+    lines[i].forEach((line, j) => {
+      node(
+        'tspan',
+        { x, y: y - height / 2 + 14.5 + j * lineStep },
+        text,
+      ).textContent = line
+    })
   }
 }

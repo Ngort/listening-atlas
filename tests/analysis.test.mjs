@@ -137,7 +137,7 @@ test('area and bar stacks share cumulative bin boundaries', async () => {
   )
 })
 
-test('ten thin layers retain distinct labels after a width change', async () => {
+test('ten thin layers use separate callouts above the plot after a width change', async () => {
   const { placeLabels } = await import('../dist/area.js')
   for (const width of [280, 900]) {
     const bands = Array.from({ length: 10 }, (_, i) =>
@@ -151,6 +151,9 @@ test('ten thin layers retain distinct labels after a width change', async () => 
     })
     assert.equal(boxes.length, 10)
     for (const [i, a] of boxes.entries()) {
+      assert.ok(a.anchor)
+      assert.ok(a.y + a.height / 2 < 0)
+      assert.equal(a.anchor.y, 150.5 + a.i)
       assert.ok(a.x >= a.width / 2 && a.x <= width - a.width / 2)
       assert.ok(
         boxes
@@ -243,4 +246,25 @@ test('genre presets skip missing, descriptor and broad buckets before taking N',
   assert.deepEqual(topSeries(['Unknown', 'Unclassified'], index, '1', 5), [])
   for (const group of ['artist', 'album'])
     assert.deepEqual(topSeries(ranked, index, group, 2), ranked.slice(0, 2))
+})
+
+test('labels fit across their full width or point out of the plot', async () => {
+  const { placeLabels } = await import('../dist/area.js')
+  const wide = [0, 100].map((x) => ({ x, top: 50, bottom: 85 }))
+  const narrowPeak = [
+    { x: 0, top: 49, bottom: 50 },
+    { x: 50, top: 12, bottom: 50 },
+    { x: 100, top: 49, bottom: 50 },
+  ]
+  const bounds = { left: 0, right: 100, top: 12, bottom: 120 }
+  const [inline, above] = placeLabels([wide, narrowPeak], [84, 85], bounds)
+  assert.equal(inline.anchor, undefined)
+  assert.ok(inline.y - 10 >= 50 && inline.y + 10 <= 85)
+  assert.ok(above.y + above.height / 2 < bounds.top)
+  assert.equal(above.anchor.x, 50)
+  const [wrapped] = placeLabels([wide], [140], bounds, [
+    { width: 96, height: 36 },
+  ])
+  assert.equal(wrapped.height, 36)
+  assert.ok(wrapped.y + wrapped.height / 2 < bounds.top)
 })
