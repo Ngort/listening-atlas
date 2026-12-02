@@ -1,0 +1,10 @@
+# Only reviewed application source is eligible for GitHub.
+*
+!/.gitignore
+!/README.md
+!/scripts/
+!/scripts/*.py
+!/dist/
+!/dist/index.html
+!/dist/*.js
+!/dist/*.css
