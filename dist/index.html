@@ -55,6 +55,11 @@
                 <option value="2">Genre · fine</option>
                 <option value="3">Genre · very fine</option>
                 <option value="artist">Artist</option>
+                <optgroup label="Artist origin">
+                  <option value="region">Origin · region</option>
+                  <option value="subregion">Origin · subregion</option>
+                  <option value="country">Origin · country or territory</option>
+                </optgroup>
                 <option value="album">Album</option>
                 <optgroup
                   id="featureOptions"
@@ -136,6 +141,9 @@
             <div id="legend" class="legend"></div>
             <details id="picker">
               <summary>Choose series</summary>
+              <label id="geoParentLabel" hidden
+                >Choose series within<select id="geoParent"></select
+              ></label>
               <div class="presets" aria-label="Select top series">
                 <button type="button" id="top5">Top 5</button>
                 <button type="button" id="top10">Top 10</button>
@@ -196,6 +204,7 @@
             <div>
               <div class="kicker" id="mapKicker"></div>
               <h3 id="mapTitle"></h3>
+              <p class="origin" id="mapOrigin" hidden></p>
               <div id="network"></div>
             </div>
             <aside>
@@ -255,6 +264,6 @@
         Listening Atlas <span>Personal music archive</span>
       </div>
     </footer>
-    <script type="module" src="app.js?v=e2117790e840"></script>
+    <script type="module" src="app.js?v=e7c6aa026dae"></script>
   </body>
 </html>

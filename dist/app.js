@@ -11,12 +11,13 @@ import {
   seriesRanks,
   topSeries,
   isCategorical,
+  isGeography,
   rankedCategories,
   timeline,
   mapIndex,
   neighbors,
   sum,
-} from './analysis.js'
+} from './analysis.js?v=36cd179a4420'
 const $ = (id) => document.getElementById(id)
 // Okabe–Ito hues with neutral and deep-purple extensions for ten series.
 const colors = [
@@ -104,6 +105,9 @@ const monthNum = (s) => {
   const [y, m] = s.split('-').map(Number)
   return y * 12 + m - 1 - d.start
 }
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+const countryName = (code) =>
+  /^[A-Z]{2}$/.test(code) ? regionNames.of(code) : 'Unknown'
 const group = () => $('group').value
 const featureName = () =>
   group().startsWith('f:') ? d.featureNames[Number(group().slice(2))] : null
@@ -111,6 +115,7 @@ const category = () => isCategorical(featureName())
 const feature = () => Boolean(featureName()) && !category()
 const currentScale = () => $(category() ? 'categoryScale' : 'scale').value
 function named(key) {
+  if (group() === 'country') return countryName(key)
   if (group() === 'artist') return d.artists[+key][0]
   if (group() === 'album') {
     const [album, ai] = d.albums[+key]
@@ -133,6 +138,44 @@ function updateChartMenu(preferred = $('display').value) {
   menu.disabled = choices.length === 1
 }
 
+function setGeographicParents() {
+  const by = group()
+  const show = by === 'country' || by === 'subregion'
+  $('geoParentLabel').hidden = !show
+  const menu = $('geoParent')
+  menu.replaceChildren(new Option('All regions', ''))
+  if (!show) return
+  const regions = new Map()
+  for (const key of rank) {
+    const origin = idx.geography[by].get(key)
+    if (!origin) continue
+    if (!regions.has(origin.region)) regions.set(origin.region, new Set())
+    regions.get(origin.region).add(origin.subregion)
+  }
+  for (const region of [...regions.keys()].sort()) {
+    menu.add(new Option(region, region))
+    if (by === 'country') {
+      const branch = document.createElement('optgroup')
+      branch.label = region + ' · subregions'
+      for (const subregion of [...regions.get(region)].sort()) {
+        branch.append(new Option(subregion, 'sub:' + subregion))
+      }
+      menu.append(branch)
+    }
+  }
+}
+function rankedInBranch() {
+  const parent = $('geoParent').value
+  if (!parent || $('geoParentLabel').hidden) return rank
+  const sub = parent.startsWith('sub:')
+  return rank.filter((key) => {
+    const origin = idx.geography[group()].get(key)
+    return (
+      origin &&
+      (sub ? origin.subregion === parent.slice(4) : origin.region === parent)
+    )
+  })
+}
 function resetGroup() {
   updateChartMenu(feature() ? 'series' : 'area')
   if (category()) {
@@ -148,13 +191,14 @@ function resetGroup() {
       : 'Ranked by listening minutes across the archive.'
     selected = new Set(topSeries(rank, idx, group(), 5))
   }
+  setGeographicParents()
   $('seriesSearch').value = ''
   $('picker').open = false
   renderTimeline()
 }
 function renderPicker() {
   const q = $('seriesSearch').value.trim().toLowerCase()
-  const list = rank
+  const list = rankedInBranch()
     .filter((k) => named(k).toLowerCase().includes(q))
     .slice(0, 75)
   $('seriesList').replaceChildren(
@@ -285,6 +329,17 @@ function renderTimeline() {
       : group() === 'artist' || group() === 'album'
         ? 'Ranked by listening time across the archive. Choose up to twenty series.'
         : 'Genre shares sum to one play across distinct paths. Choose up to twenty series.'
+  if (isGeography(group())) {
+    const c = idx.originCoverage
+    $('coverage').textContent =
+      'Origin is documented for ' +
+      format(c.known) +
+      ' of ' +
+      format(c.artists) +
+      ' album artists, covering ' +
+      format(c.percent, 1) +
+      '% of archive minutes. Unknown is available in Choose series.'
+  }
   if (!f) {
     $('legend').replaceChildren(
       ...keys.map((k, i) => {
@@ -855,12 +910,49 @@ function renderOverview(basis) {
   }
   bindMapNodes()
 }
+function showOrigin(origin) {
+  const el = $('mapOrigin')
+  if (!origin) {
+    el.textContent = 'Country of origin · Unknown'
+    return
+  }
+  const country = countryName(origin.country)
+  const place =
+    origin.place &&
+    origin.place !== country &&
+    origin.place !== origin.countryName
+      ? origin.place + ', ' + country
+      : country
+  const kind = origin.kind === 'formation' ? 'Formed in' : 'Born in'
+  el.replaceChildren(document.createTextNode(kind + ' ' + place))
+  const path = document.createElement('small')
+  path.className = 'origin-path'
+  path.textContent = [origin.region, origin.subregion, country].join(' › ')
+  if (
+    /^https:\/\/(?:musicbrainz\.org|(?:www\.)?wikidata\.org)\//.test(
+      origin.source,
+    )
+  ) {
+    const link = document.createElement('a')
+    link.href = origin.source
+    link.target = '_blank'
+    link.rel = 'noreferrer'
+    link.textContent = origin.source.includes('musicbrainz.org/')
+      ? 'MusicBrainz'
+      : 'Wikidata'
+    if (origin.method) link.title = origin.method
+    el.append(' · ', link)
+  }
+  el.append(path)
+}
 function renderMap() {
   mi ??= mapIndex(d, idx)
   const basis = $('basis').value,
     count = Number($('neighbors').value),
     name = d.artists[artistId][0]
   const overview = $('mapView').value === 'overview'
+  $('mapOrigin').hidden = overview
+  if (!overview) showOrigin(d.artists[artistId][2])
   $('neighbors').parentElement.hidden = overview
   $('mapKicker').textContent = $('basis').selectedOptions[0].text.toUpperCase()
   if (overview) {
@@ -1055,7 +1147,7 @@ function route() {
   if (page === 'genres') renderTags()
 }
 async function start() {
-  const response = await fetch('archive.json.gz')
+  const response = await fetch('archive.json.gz', { cache: 'no-cache' })
   if (!response.ok) throw Error('Archive unavailable')
   const bytes = await response.arrayBuffer()
   d =
@@ -1067,6 +1159,24 @@ async function start() {
         ).json()
       : JSON.parse(new TextDecoder().decode(bytes))
   idx = indexArchive(d)
+  const heard = new Set(d.tracks.map((t) => t[0]))
+  idx.geography = { country: new Map(), subregion: new Map() }
+  for (const i of heard) {
+    const origin = d.artists[i][2]
+    if (origin) {
+      idx.geography.country.set(origin.country, origin)
+      idx.geography.subregion.set(origin.subregion, origin)
+    }
+  }
+  const documented = [...heard].filter((i) => d.artists[i][2]?.country)
+  const totalMinutes = sum(idx.trackMinutes)
+  idx.originCoverage = {
+    artists: heard.size,
+    known: documented.length,
+    percent: totalMinutes
+      ? (100 * sum(documented.map((i) => idx.artistMinutes[i]))) / totalMinutes
+      : 0,
+  }
   $('minutes').textContent = format(sum(idx.trackMinutes)) + ' min'
   $('plays').textContent = format(d.music)
   $('artistCount').textContent = format(new Set(d.tracks.map((t) => t[0])).size)
@@ -1118,9 +1228,14 @@ async function start() {
     $(id).onchange = renderTimeline
   $('threshold').oninput = renderTimeline
   $('seriesSearch').oninput = renderPicker
+  $('geoParent').onchange = () => {
+    selected = new Set(topSeries(rankedInBranch(), idx, group(), 5))
+    $('seriesSearch').value = ''
+    renderTimeline()
+  }
   for (const n of [5, 10, 15, 20]) {
     $('top' + n).onclick = () => {
-      selected = new Set(topSeries(rank, idx, group(), n))
+      selected = new Set(topSeries(rankedInBranch(), idx, group(), n))
       $('seriesSearch').value = ''
       renderTimeline()
     }
@@ -1167,7 +1282,7 @@ async function start() {
     format(d.excluded) +
     ' records without usable music metadata or duration were excluded. Album names are paired with artists.</p><p>Moving averages divide by calendar months available in the selected window, including silent months. Discrete bins start at the selected first month and use totals. Boundary months reflect the export coverage. Stream counts use a strict greater-than threshold.</p><p>Genre paths come from catalog artist tags. Unknown identifies artists without catalog tags. Unclassified preserves descriptive and unresolved tags. ' +
     format(cov.genreArtists || 0) +
-    ' exported artists have genre metadata. Audio features use exact track IDs. Missing values leave gaps. Variance is the population variance across measured plays. Pitch class, major/minor mode and time signature show distributions over measured plays. Time signature gives the number of beats per bar. Track duration uses minutes and variance uses minutes squared.</p><p>Catalogs: ' +
+    ' exported artists have genre metadata. Audio features use exact track IDs. Missing values leave gaps. Variance is the population variance across measured plays. Pitch class, major/minor mode and time signature show distributions over measured plays. Time signature gives the number of beats per bar. Track duration uses minutes and variance uses minutes squared.</p><p>Country of origin uses the album artist’s documented birthplace for people and formation place for groups. Plays with an unresolved origin count toward Unknown. Each country or territory belongs to one subregion and one region. Artist neighborhoods link to the supporting record. <a href="https://github.com/Ngort/listening-atlas/blob/main/ORIGINS.md" target="_blank" rel="noreferrer">Origin sources, regional boundaries and re-query instructions</a>.</p><p>Catalogs: ' +
     (d.sources || [])
       .filter((s) => /^https:\/\//.test(s.url))
       .map(

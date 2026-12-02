@@ -321,3 +321,25 @@ test('categorical features count measured plays, including zero-coded C and Mino
     }
   }
 })
+
+test('artist geography rolls up one primary origin per play and keeps unresolved plays', () => {
+  const d = {
+    ...data,
+    artists: [
+      ['First', [], { region: 'Asia', subregion: 'East Asia', country: 'JP' }],
+      ['Second', []],
+      ['Third', [], { region: 'Europe', subregion: 'Western Europe', country: 'FR' }],
+    ],
+  }
+  const index = indexArchive(d)
+  for (const [by, key] of [['region', 'Asia'], ['subregion', 'East Asia'], ['country', 'JP']]) {
+    const selected = new Set([key, 'Unknown'])
+    const sample = timeline(d, index, { ...opts, by, selected }).points[0]
+    assert.equal(sample.values.get(key).y, 2.5)
+    assert.equal(sample.values.get('Unknown').y, 1)
+    const streams = timeline(d, index, { ...opts, by, selected, metric: 'streams' }).points[0]
+    assert.equal(streams.values.get(key).y, 1)
+    assert.equal(streams.values.get('Unknown').y, 1)
+    assert.deepEqual(topSeries(['Unknown', key], index, by, 5), [key])
+  }
+})

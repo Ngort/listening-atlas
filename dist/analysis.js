@@ -59,8 +59,11 @@ export function indexArchive(d) {
   }
   return { months, trackMinutes, artistMinutes, genreWeights, eligibleGenres }
 }
+export const isGeography = (by) =>
+  ['region', 'subregion', 'country'].includes(by)
 export function groups(d, idx, by, track) {
   const [artist, album] = d.tracks[track]
+  if (isGeography(by)) return [[d.artists[artist][2]?.[by] || 'Unknown', 1]]
   if (by === 'artist') return [[String(artist), 1]]
   if (by === 'album') return [[String(album), 1]]
   return idx.genreWeights[Number(by) - 1][artist]
@@ -73,6 +76,8 @@ export function seriesRanks(d, idx, by) {
   return [...ranks].sort((a, b) => b[1] - a[1]).map((r) => r[0])
 }
 export function topSeries(ranked, idx, by, count) {
+  if (isGeography(by))
+    return ranked.filter((name) => name !== 'Unknown').slice(0, count)
   const eligible = idx.eligibleGenres[Number(by) - 1]
   return (
     eligible ? ranked.filter((name) => eligible.has(name)) : ranked

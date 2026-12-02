@@ -693,3 +693,17 @@ footer .shell {
   justify-content: space-between;
   font-variant-numeric: tabular-nums;
 }
+
+.origin {
+  margin: 0.35rem 0 0.65rem;
+  color: var(--secondary);
+  font-size: 0.92rem;
+}
+.origin a {
+  color: #295d42;
+}
+
+.origin-path {
+  display: block;
+  margin-top: 0.3rem;
+}

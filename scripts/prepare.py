@@ -5,11 +5,13 @@ import gzip
 import json
 from pathlib import Path
 
+from geography import VERSION as GEOGRAPHY_VERSION, country_paths
+
 FEATURES = ["acousticness", "danceability", "energy", "instrumentalness", "liveness", "speechiness", "valence",
             "tempo", "loudness", "key", "mode", "time_signature", "duration_ms"]
 
 
-def build(history, enrichment, taxonomy):
+def build(history, enrichment, taxonomy, origins=None):
     artists, albums, tracks = {}, {}, {}
     records, track_rows = [], []
     features = []
@@ -64,9 +66,18 @@ def build(history, enrichment, taxonomy):
     tags = list(tag_table)
     tag_ids = {tag: i for i, tag in enumerate(tags)}
     artist_rows = [[name, [tag_ids[tag] for tag in genres.get(name, []) if tag in tag_ids]] for name in artists]
+    sources = list(enrichment.get("sources", []))
+    if origins:
+        paths = country_paths()
+        for row in artist_rows:
+            origin = origins["artists"].get(row[0])
+            if origin:
+                row.append({**origin, **paths[origin["country"]]})
+        sources.extend(origins.get("sources", []))
     return dict(start=start, records=records, artists=artist_rows, albums=list(albums), tracks=track_rows,
                 features=features, featureNames=FEATURES, tags=[[t, *[tag_table[t][k] for k in
-                ("coarse", "fine", "very_fine")]] for t in tags], sources=enrichment.get("sources", []),
+                ("coarse", "fine", "very_fine")]] for t in tags], sources=sources,
+                geographyVersion=GEOGRAPHY_VERSION if origins else None,
                 coverage=enrichment.get("coverage", {}), music=music, excluded=skipped)
 
 
@@ -75,8 +86,10 @@ if __name__ == "__main__":
     for arg in ("history", "enrichment", "taxonomy", "output"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--nomenclature-url")
+    parser.add_argument("--origins", type=Path, help="Private artist origin matches from public catalogs")
     args = parser.parse_args()
-    data = build(args.history, json.loads(args.enrichment.read_text()), json.loads(args.taxonomy.read_text()))
+    origins = json.loads(args.origins.read_text()) if args.origins else None
+    data = build(args.history, json.loads(args.enrichment.read_text()), json.loads(args.taxonomy.read_text()), origins)
     if args.nomenclature_url:
         data["nomenclatureUrl"] = args.nomenclature_url
     with gzip.GzipFile(str(args.output), "wb", mtime=0) as output:

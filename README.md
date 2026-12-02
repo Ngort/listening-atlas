@@ -14,6 +14,8 @@ python scripts/prepare.py /path/to/spotify-history /path/to/enrichment.json /pat
 
 To use a maintained crosswalk, pass the JSON downloaded from Drive as the third argument to prepare.py. Add `--nomenclature-url` with its Drive URL to enable the link in the genre index. Serve the dist directory with any static HTTP server. The generated archive is ignored by Git.
 
+For artist birthplace and group formation place, see the [source queries, geographic boundaries and rebuild instructions](ORIGINS.md).
+
 ## Calculations
 
 - Genre totals split each play equally across distinct three-level paths, then roll up those shares.
