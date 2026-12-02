@@ -406,7 +406,7 @@ svg text {
   border-top: 1px solid var(--line);
 }
 .mapcontrols {
-  grid-template-columns: 1fr 1.35fr 0.55fr;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
 }
 .mapbody {
   padding: 24px;
@@ -564,7 +564,7 @@ footer .shell {
     padding: 14px;
     gap: 10px;
   }
-  .mapcontrols label:nth-child(2) {
+  .mapcontrols label:nth-child(3) {
     grid-column: 1/-1;
     grid-row: 2;
   }

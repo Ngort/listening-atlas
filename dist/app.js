@@ -1,3 +1,4 @@
+import { layoutOverview } from './overview.js'
 import {
   indexArchive,
   seriesRanks,
@@ -25,7 +26,7 @@ const esc = (s) =>
     (c) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
         c
-      ]
+      ],
   )
 const format = (n, digits = 0) =>
   n.toLocaleString('en-US', { maximumFractionDigits: digits })
@@ -75,7 +76,7 @@ function resetGroup() {
   if (!feature()) {
     rank = seriesRanks(d, idx, group())
     selected = new Set(
-      rank.filter((k) => !['Unclassified', 'Unknown'].includes(k)).slice(0, 5)
+      rank.filter((k) => !['Unclassified', 'Unknown'].includes(k)).slice(0, 5),
     )
     if (!selected.size && rank.length) selected.add(rank[0])
   }
@@ -102,7 +103,7 @@ function renderPicker() {
       }
       row.append(input, document.createTextNode(named(k)))
       return row
-    })
+    }),
   )
   if (!list.length) $('seriesList').textContent = 'No matching series.'
 }
@@ -195,7 +196,7 @@ function renderTimeline() {
           renderTimeline()
         }
         return b
-      })
+      }),
     )
     renderPicker()
   }
@@ -210,7 +211,7 @@ function drawChart(points, keys, f) {
     pw = W - L - R,
     ph = H - T - B
   const all = points.flatMap((p) =>
-    keys.map((k) => p.values.get(k)).filter(Boolean)
+    keys.map((k) => p.values.get(k)).filter(Boolean),
   )
   if (!all.length) {
     $('chart').innerHTML =
@@ -261,10 +262,10 @@ function drawChart(points, keys, f) {
       Array.from({ length: Math.min(7, points.length) }, (_, i) =>
         Math.round(
           (i * (points.length - 1)) /
-            Math.max(1, Math.min(7, points.length) - 1)
-        )
-      )
-    )
+            Math.max(1, Math.min(7, points.length) - 1),
+        ),
+      ),
+    ),
   )
   for (const i of ticks) {
     svg +=
@@ -377,7 +378,7 @@ function drawChart(points, keys, f) {
     selectPoint(
       bars
         ? Math.floor(fraction * points.length)
-        : Math.round(fraction * (points.length - 1))
+        : Math.round(fraction * (points.length - 1)),
     )
   }
   $('chart').onpointermove = inspect
@@ -418,11 +419,173 @@ function selectPoint(i) {
     '  |  ' +
     detail.join('   ·   ')
 }
+const overviewCache = new Map()
+function renderOverview(basis) {
+  let cached = overviewCache.get(basis)
+  if (!cached) {
+    const ranked = idx.artistMinutes
+      .map((v, i) => i)
+      .filter((i) => idx.artistMinutes[i] > 0)
+      .sort((a, b) => idx.artistMinutes[b] - idx.artistMinutes[a])
+    const eligible = ranked.filter((i) =>
+      basis === 'credit'
+        ? mi.credits[i].size
+        : basis === 'genre'
+          ? mi.tags[i].size
+          : mi.stats[i],
+    )
+    const included = new Set(eligible.slice(0, basis === 'credit' ? 40 : 60))
+    if (basis === 'credit') {
+      for (const id of [...included]) {
+        const best = neighbors(d, mi, id, basis, 1)[0]
+        if (best && included.size < 65) included.add(best.other)
+      }
+    }
+    const links = new Map()
+    for (const id of included) {
+      const top = neighbors(
+        d,
+        mi,
+        id,
+        basis,
+        basis === 'credit' ? mi.credits[id].size : 3,
+        included,
+      )
+        .filter((e) => included.has(e.other))
+        .slice(0, 3)
+      for (const e of top) {
+        const a = Math.min(id, e.other),
+          b = Math.max(id, e.other)
+        links.set(a + '/' + b, {
+          a,
+          b,
+          weight:
+            basis === 'credit'
+              ? Math.min(1, 0.35 + Math.log1p(e.score) / 4)
+              : e.score,
+        })
+      }
+    }
+    const edges = [...links.values()]
+    cached = { ...layoutOverview([...included], edges), edges }
+    overviewCache.set(basis, cached)
+  }
+  const { nodes, byId, edges } = cached
+  $('mapTitle').textContent = 'Archive overview'
+  $('connectionHeading').textContent = 'Explore an artist'
+  $('artistSearch').value = ''
+  $('artistSearch').placeholder = 'Find any artist…'
+  $('mapNote').textContent =
+    (basis === 'credit'
+      ? 'The overview starts with 40 frequently played artists with co-credits and adds their closest collaborators.'
+      : 'The overview connects up to 60 of your most-played artists with measurements, using each artist’s three closest matches.') +
+    ' Larger circles indicate more listening time. Select an artist to explore their full neighborhood.'
+  $('connections').replaceChildren()
+  if (!nodes.length) {
+    $('network').textContent = 'No measured artists for this connection type.'
+    return
+  }
+  const lines = edges
+    .map((e) => {
+      const a = byId.get(e.a),
+        b = byId.get(e.b)
+      return (
+        '<line x1="' +
+        a.x +
+        '" y1="' +
+        a.y +
+        '" x2="' +
+        b.x +
+        '" y2="' +
+        b.y +
+        '" stroke="#95ac95" stroke-opacity=".6" stroke-width="' +
+        (0.6 + 2 * e.weight) +
+        '"/>'
+      )
+    })
+    .join('')
+  const labelBoxes = []
+  const marks = nodes
+    .map(({ id, x, y }, i) => {
+      const name = d.artists[id][0],
+        minutes = idx.artistMinutes[id],
+        size =
+          4 +
+          12 * Math.sqrt(minutes / Math.max(1, idx.artistMinutes[nodes[0].id]))
+      const title = esc(name + ' · ' + format(minutes) + ' min')
+      const color = colors[i < 10 ? 0 : 4]
+      const labelText = name.length > 22 ? name.slice(0, 21) + '…' : name
+      const length = labelText.length * 7.2,
+        lx = Math.max(3, Math.min(705 - length, x - length / 2)),
+        ly = y - size - 5
+      const box = [lx, ly - 13, lx + length, ly + 2]
+      const show =
+        i < 14 &&
+        !labelBoxes.some(
+          ([l, t, r, b]) =>
+            box[0] < r && box[2] > l && box[1] < b && box[3] > t,
+        )
+      if (show) labelBoxes.push(box)
+      return (
+        '<g class="node" data-artist="' +
+        id +
+        '" role="button" tabindex="0" aria-label="' +
+        title +
+        '"><title>' +
+        title +
+        '</title><circle cx="' +
+        x +
+        '" cy="' +
+        y +
+        '" r="' +
+        size +
+        '" fill="' +
+        color +
+        '"/>' +
+        (show
+          ? '<text x="' +
+            lx +
+            '" y="' +
+            ly +
+            '" font-size="13" fill="#16372a" stroke="white" stroke-width="3" paint-order="stroke">' +
+            esc(labelText) +
+            '</text>'
+          : '') +
+        '</g>'
+      )
+    })
+    .join('')
+  $('network').innerHTML =
+    '<svg viewBox="0 0 710 480" aria-label="Artist network overview">' +
+    lines +
+    marks +
+    '</svg>'
+  for (const n of nodes.slice(0, 10)) {
+    const b = document.createElement('button')
+    b.className = 'conn'
+    b.innerHTML =
+      esc(d.artists[n.id][0]) +
+      '<span>' +
+      format(idx.artistMinutes[n.id]) +
+      ' min</span>'
+    b.onclick = () => focusArtist(n.id)
+    $('connections').append(b)
+  }
+  bindMapNodes()
+}
 function renderMap() {
   mi ??= mapIndex(d, idx)
   const basis = $('basis').value,
     count = Number($('neighbors').value),
     name = d.artists[artistId][0]
+  const overview = $('mapView').value === 'overview'
+  $('neighbors').parentElement.hidden = overview
+  $('mapKicker').textContent = $('basis').selectedOptions[0].text.toUpperCase()
+  if (overview) {
+    renderOverview(basis)
+    return
+  }
+  $('connectionHeading').textContent = 'Connected artists'
   const list = neighbors(d, mi, artistId, basis, count)
   $('artistSearch').value = name
   $('mapTitle').textContent = name
@@ -532,6 +695,9 @@ function renderMap() {
     '</title>' +
     nodes +
     '</svg>'
+  bindMapNodes()
+}
+function bindMapNodes() {
   $('network')
     .querySelectorAll('[data-artist]')
     .forEach((el) => {
@@ -545,6 +711,7 @@ function renderMap() {
     })
 }
 function focusArtist(id) {
+  $('mapView').value = 'artist'
   artistId = id
   renderMap()
 }
@@ -557,7 +724,7 @@ function artistOptions() {
     .slice(0, 60)
   options(
     $('artistNames'),
-    matches.map(([n]) => [n, n])
+    matches.map(([n]) => [n, n]),
   )
 }
 function renderTags() {
@@ -568,7 +735,7 @@ function renderTags() {
         (a, b) =>
           a[1].localeCompare(b[1]) ||
           a[2].localeCompare(b[2]) ||
-          a[3].localeCompare(b[3])
+          a[3].localeCompare(b[3]),
       )
   $('indexCount').textContent = format(rows.length) + ' source tags'
   $('tagRows').innerHTML = rows
@@ -576,7 +743,7 @@ function renderTags() {
       ([t, c, f, v]) =>
         '<tr>' +
         [c, f, v, t].map((s) => '<td>' + esc(s) + '</td>').join('') +
-        '</tr>'
+        '</tr>',
     )
     .join('')
 }
@@ -614,7 +781,7 @@ async function start() {
       ? await new Response(
           new Blob([bytes])
             .stream()
-            .pipeThrough(new DecompressionStream('gzip'))
+            .pipeThrough(new DecompressionStream('gzip')),
         ).json()
       : JSON.parse(new TextDecoder().decode(bytes))
   idx = indexArchive(d)
@@ -628,12 +795,12 @@ async function start() {
     Array.from({ length: 12 }, (_, i) => [
       i + 1,
       i + 1 + (i === 0 ? ' month' : ' months'),
-    ])
+    ]),
   )
   $('window').value = '3'
   options(
     $('featureOptions'),
-    d.featureNames.map((f, i) => ['f:' + i, label(f)])
+    d.featureNames.map((f, i) => ['f:' + i, label(f)]),
   )
   for (const key of ['from', 'to']) {
     const el = $(key)
@@ -656,7 +823,7 @@ async function start() {
   $('artistSearch').oninput = () => {
     artistOptions()
     const i = d.artists.findIndex(
-      ([n]) => n.toLowerCase() === $('artistSearch').value.toLowerCase()
+      ([n]) => n.toLowerCase() === $('artistSearch').value.toLowerCase(),
     )
     if (i >= 0) focusArtist(i)
   }
@@ -674,6 +841,7 @@ async function start() {
     $('artistSearch').select()
     artistOptions()
   }
+  $('mapView').onchange = renderMap
   $('basis').onchange = renderMap
   $('neighbors').onchange = renderMap
   $('tagSearch').oninput = renderTags
@@ -696,7 +864,7 @@ async function start() {
           esc(s.url) +
           '">' +
           esc(s.title) +
-          '</a>'
+          '</a>',
       )
       .join(' · ') +
     '</p>'

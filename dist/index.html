@@ -137,6 +137,12 @@
         <div class="panel">
           <div class="controls mapcontrols">
             <label
+              >View<select id="mapView">
+                <option value="overview">Archive overview</option>
+                <option value="artist">Artist neighborhood</option>
+              </select></label
+            >
+            <label
               >Connection type<select id="basis">
                 <option value="genre">Shared genre tags</option>
                 <option value="credit">Recorded collaborations</option>
@@ -165,7 +171,7 @@
               <div id="network"></div>
             </div>
             <aside>
-              <h3>Connected artists</h3>
+              <h3 id="connectionHeading">Connected artists</h3>
               <div id="connections"></div>
             </aside>
           </div>

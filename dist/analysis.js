@@ -3,7 +3,7 @@ const add = (map, k, v) => map.set(k, (map.get(k) || 0) + v)
 export function indexArchive(d) {
   const months = Array.from(
     { length: d.records[d.records.length - 1][0] + 1 },
-    () => []
+    () => [],
   )
   const trackMinutes = d.tracks.map(() => 0),
     artistMinutes = d.artists.map(() => 0)
@@ -18,7 +18,7 @@ export function indexArchive(d) {
       tags.map((i) => {
         const path = d.tags[i].slice(1)
         return [JSON.stringify(path), path]
-      })
+      }),
     )
     return distinct.size
       ? [...distinct.values()]
@@ -29,7 +29,7 @@ export function indexArchive(d) {
       const weights = new Map()
       for (const path of list) add(weights, path[level], 1 / list.length)
       return [...weights]
-    })
+    }),
   )
   return { months, trackMinutes, artistMinutes, genreWeights }
 }
@@ -174,7 +174,7 @@ export function mapIndex(d, idx) {
     artistMinutes: idx.artistMinutes,
   }
 }
-export function neighbors(d, mi, id, basis, limit) {
+export function neighbors(d, mi, id, basis, limit, candidates) {
   const found = []
   if (basis === 'credit') {
     for (const [other, n] of mi.credits[id])
@@ -184,7 +184,7 @@ export function neighbors(d, mi, id, basis, limit) {
         detail: n + ' shared ' + (n === 1 ? 'track' : 'tracks'),
       })
   } else
-    for (let other = 0; other < d.artists.length; other++) {
+    for (const other of candidates || d.artists.keys()) {
       if (other === id) continue
       if (basis === 'genre') {
         const a = mi.tags[id],
@@ -201,7 +201,7 @@ export function neighbors(d, mi, id, basis, limit) {
           b = mi.stats[other]
         if (!a || !b) continue
         const distance = Math.sqrt(
-          sum(a.map((v, i) => ((v - b[i]) / mi.scales[i]) ** 2)) / a.length
+          sum(a.map((v, i) => ((v - b[i]) / mi.scales[i]) ** 2)) / a.length,
         )
         found.push({
           other,
@@ -214,7 +214,7 @@ export function neighbors(d, mi, id, basis, limit) {
     .sort(
       (a, b) =>
         b.score - a.score ||
-        mi.artistMinutes[b.other] - mi.artistMinutes[a.other]
+        mi.artistMinutes[b.other] - mi.artistMinutes[a.other],
     )
     .slice(0, limit)
 }
