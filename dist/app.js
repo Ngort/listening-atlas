@@ -120,11 +120,14 @@ function named(key) {
   return key
 }
 function resetGroup() {
+  $('display').value = feature() ? 'series' : 'area'
   if (category()) {
+    $('categoryScale').value = 'all'
     rank = rankedCategories(d, Number(group().slice(2)))
     selected = new Set(rank)
     $('presetNote').textContent = 'Ranked by measured plays across the archive.'
   } else if (!feature()) {
+    $('scale').value = 'selected'
     rank = seriesRanks(d, idx, group())
     $('presetNote').textContent = idx.eligibleGenres[Number(group()) - 1]
       ? 'Ranked by archive minutes. Top picks include “(broadly)” genres and skip unclassified or missing tags.'
@@ -162,6 +165,10 @@ function renderTimeline() {
   const f = feature(),
     bins = $('mode').value === 'bins',
     stat = $('stat').value
+  $('areaOption').hidden = f
+  $('areaOption').disabled = f
+  if (f && $('display').value === 'area') $('display').value = 'series'
+  $('barOption').textContent = f ? 'Bar plot' : 'Stacked bar plot'
   $('barOption').hidden = !bins
   $('barOption').disabled = !bins
   if (!bins && $('display').value === 'bars') $('display').value = 'series'
@@ -295,7 +302,7 @@ function renderTimeline() {
   }
 }
 function drawChart(points, keys, f, activeIndex = points.length - 1) {
-  const area = $('display').value === 'area'
+  const area = !f && $('display').value === 'area'
   const binned = $('mode').value === 'bins',
     bars = $('display').value === 'bars' && binned
   const W = Math.max(
@@ -386,9 +393,8 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
   const bands = layers.map((layer) =>
     bandGeometry(layer, x, y, L, L + pw, binned),
   )
-  let featureLabelWeight = 0
   keys.forEach((k, ki) => {
-    if (!f && area) {
+    if (area) {
       const band = bands[ki]
       svg +=
         '<polygon class="stack-area" points="' +
@@ -453,46 +459,21 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
     let run = []
     const flush = () => {
       if (!run.length) return
-      let line = run.map(([i, v]) => [x(i), y(v.y)].join(',')).join(' ')
+      const line = run.map(([i, v]) => [x(i), y(v.y)].join(',')).join(' ')
       if (f) {
         const first = run[0][0],
-          last = run.at(-1)[0],
-          slot = pw / points.length
-        const step = binned && area
-        const left = step
-          ? L + first * slot
-          : points.length === 1
-            ? L
-            : Math.max(L, x(first) - (first === last ? 2 : 0))
-        const right = step
-          ? L + (last + 1) * slot
-          : points.length === 1
-            ? L + pw
-            : Math.min(L + pw, x(last) + (first === last ? 2 : 0))
-        const geometry = (values) =>
-          bandGeometry(values, (i) => x(run[i][0]), y, left, right, step)
-        if (area) {
-          const fill = geometry(run.map(([, v]) => ({ lower: 0, upper: v.y })))
-          svg +=
-            '<polygon class="feature-area" points="' +
-            bandPolygon(fill) +
-            '" fill="' +
-            colors[ki] +
-            '" opacity=".28"/>'
-          line = fill.map((p) => [p.x, p.top].join(',')).join(' ')
-          const band = fill.map((p) => ({
-            x: p.x,
-            top: Math.min(p.top, p.bottom),
-            bottom: Math.max(p.top, p.bottom),
-          }))
-          const weight = band.reduce((total, p) => total + p.bottom - p.top, 0)
-          if (!bands.length || weight > featureLabelWeight) {
-            bands[0] = band
-            featureLabelWeight = weight
-          }
-        }
-        const spread = geometry(
+          last = run.at(-1)[0]
+        const pad = first === last ? 2 : 0
+        const left = points.length === 1 ? L : Math.max(L, x(first) - pad)
+        const right =
+          points.length === 1 ? L + pw : Math.min(L + pw, x(last) + pad)
+        const spread = bandGeometry(
           run.map(([, v]) => ({ lower: v.lo, upper: v.hi })),
+          (i) => x(run[i][0]),
+          y,
+          left,
+          right,
+          false,
         )
         svg +=
           '<polygon class="feature-spread" points="' +

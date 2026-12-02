@@ -86,15 +86,19 @@
             <label id="displayLabel"
               >Chart type<select id="display">
                 <option value="series">Line plot</option>
-                <option value="area">Area plot</option>
+                <option id="areaOption" value="area" selected>
+                  Stacked area plot
+                </option>
                 <option id="barOption" value="bars">Stacked bar plot</option>
               </select></label
             >
             <label id="scaleLabel"
               >Scale<select id="scale">
-                <option value="raw" selected>No rescale</option>
+                <option value="raw">No rescale</option>
                 <option value="all">100% of all listening</option>
-                <option value="selected">100% of selected series</option>
+                <option value="selected" selected>
+                  100% of selected series
+                </option>
               </select></label
             >
             <label id="categoryScaleLabel" hidden
