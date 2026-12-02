@@ -72,8 +72,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("history", "enrichment", "taxonomy", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--nomenclature-url")
     args = parser.parse_args()
     data = build(args.history, json.loads(args.enrichment.read_text()), json.loads(args.taxonomy.read_text()))
+    if args.nomenclature_url:
+        data["nomenclatureUrl"] = args.nomenclature_url
     with gzip.GzipFile(str(args.output), "wb", mtime=0) as output:
         output.write(json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode())
     print(f"{data['music']:,} plays, {len(data['tracks']):,} track editions, {len(data['records']):,} monthly duration groups")

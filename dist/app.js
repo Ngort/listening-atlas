@@ -1,0 +1,173 @@
+import {indexArchive,seriesRanks,timeline,mapIndex,neighbors,sum} from './analysis.js';
+const $=id=>document.getElementById(id);
+const colors=['#226644','#b45631','#596abb','#a33967','#477e86','#94751c','#633a86','#3775aa','#7c604e','#305839'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const format=(n,digits=0)=>n.toLocaleString('en-US',{maximumFractionDigits:digits});
+const options=(el,values)=>el.replaceChildren(...values.map(([id,name])=>new Option(name,id)));
+const labels={tempo:'Tempo (BPM)',duration_ms:'Track duration (ms)',time_signature:'Time signature',key:'Pitch class (0–11)',mode:'Mode (minor 0, major 1)',loudness:'Loudness (dB)'};
+const label=k=>labels[k]||k[0].toUpperCase()+k.slice(1);
+let d,idx,mi,selected=new Set(),rank=[],artistId=0,lastChart;
+const monthDate=m=>new Date(Date.UTC(Math.floor((d.start+m)/12),(d.start+m)%12,1));
+const date=m=>monthDate(m).toLocaleDateString('en-US',{month:'short',year:'numeric',timeZone:'UTC'});
+const iso=m=>monthDate(m).toISOString().slice(0,7);
+const monthNum=s=>{const [y,m]=s.split('-').map(Number);return y*12+m-1-d.start};
+const group=()=>$('group').value;
+const feature=()=>group().startsWith('f:');
+function named(key){
+  if(group()==='artist')return d.artists[+key][0];
+  if(group()==='album'){const [album,ai]=d.albums[+key];return album+' · '+d.artists[ai][0]}
+  if(feature())return label(d.featureNames[Number(group().slice(2))]);
+  return key;
+}
+function resetGroup(){
+  if(!feature()){
+    rank=seriesRanks(d,idx,group());selected=new Set(rank.filter(k=>k!=='Unclassified').slice(0,5));
+    if(!selected.size && rank.length)selected.add(rank[0]);
+  }
+  $('seriesSearch').value='';$('picker').open=false;renderTimeline();
+}
+function renderPicker(){
+  const q=$('seriesSearch').value.trim().toLowerCase();
+  const list=rank.filter(k=>named(k).toLowerCase().includes(q)).slice(0,75);
+  $('seriesList').replaceChildren(...list.map(k=>{
+    const row=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';input.checked=selected.has(k);
+    input.disabled=!input.checked&&selected.size>=10;
+    input.onchange=()=>{if(input.checked)selected.add(k);else selected.delete(k);renderTimeline()};
+    row.append(input,document.createTextNode(named(k)));return row;
+  }));
+  if(!list.length)$('seriesList').textContent='No matching series.';
+}
+function renderTimeline(){
+  const f=feature(), bins=$('mode').value==='bins', stat=$('stat').value;
+  $('metricLabel').hidden=f;$('statLabel').hidden=!f;$('seriesTools').hidden=f;
+  $('thresholdLabel').hidden=f||$('metric').value!=='streams';
+  const start=monthNum($('from').value),end=monthNum($('to').value);
+  if(!Number.isInteger(start)||!Number.isInteger(end)||start>end||start<0||end>=idx.months.length){
+    $('chart').textContent='Choose a date range inside your archive with the start before the end.';$('chartExplain').textContent='';$('coverage').textContent='';$('readout').textContent='';lastChart=null;return;
+  }
+  const cutoff=Number($('threshold').value);
+  if(!f && $('metric').value==='streams' && (!Number.isFinite(cutoff)||cutoff<0||!$('threshold').value)){
+    $('chart').textContent='Enter a nonnegative stream threshold.';$('readout').textContent='';lastChart=null;return;
+  }
+  const res=timeline(d,idx,{by:group(),start,end,metric:$('metric').value,width:Number($('window').value),threshold:cutoff,mode:$('mode').value,selected,stat});
+  const title=f?named('feature'):$('metric').value==='minutes'?'Minutes listened':'Streams above '+format(cutoff,2)+' seconds';
+  $('chartTitle').textContent=title;
+  $('chartExplain').textContent=f?(stat==='median'?'Median with a 25th–75th percentile band.':stat==='variance'?'Mean with a literal ± population variance band. Variance uses squared feature units.':'Mean with a ±1 population standard deviation band. Inspect a point for its variance.'):(bins?'Totals in non-overlapping calendar bins.':'Average per calendar month in each trailing window.');
+  const keys=f?['feature']:[...selected];drawChart(res.points,keys,f);
+  $('coverage').textContent=f?format(res.matched)+' of '+format(res.total)+' plays have this feature in the selected dates. Each play has equal weight.':group()==='artist'||group()==='album'?'Ranked by listening time across the archive. Choose up to ten series.':'Genre shares sum to one play across distinct paths. Choose up to ten series.';
+  if(!f){
+    $('legend').replaceChildren(...keys.map((k,i)=>{
+      const b=document.createElement('button');b.title='Remove '+named(k);b.setAttribute('aria-label',b.title);
+      b.innerHTML='<i class="swatch" style="--swatch:'+colors[i]+'"></i>'+esc(named(k))+' ×';
+      b.onclick=()=>{selected.delete(k);renderTimeline()};return b;
+    }));renderPicker();
+  }
+}
+function drawChart(points,keys,f){
+  const W=1060,H=300,L=72,R=20,T=18,B=40,pw=W-L-R,ph=H-T-B;
+  const all=points.flatMap(p=>keys.map(k=>p.values.get(k)).filter(Boolean));
+  if(!all.length){$('chart').innerHTML='<p class="empty">'+(f?'No measured plays in this range.':'Choose a series below to draw the timeline.')+'</p>';$('readout').textContent='';lastChart=null;return}
+  let low=Math.min(0,...all.map(v=>v.lo??v.y)),high=Math.max(0,...all.map(v=>v.hi??v.y));
+  if(high===low)high=low+1;
+  const x=i=>points.length===1?L+pw/2:L+i*pw/(points.length-1),y=v=>T+(high-v)/(high-low)*ph;
+  const fmt=v=>Math.abs(v)>=10000?format(v/1000,1)+'k':format(v,Math.abs(high-low)<10?2:1);
+  let svg='';
+  for(let j=0;j<=4;j++){const n=low+(high-low)*j/4;svg+='<path d="M'+L+' '+y(n)+'h'+pw+'" stroke="#dce3d9" stroke-dasharray="3 4"/><text x="'+(L-12)+'" y="'+(y(n)+5)+'" text-anchor="end" font-size="14" fill="#53675e">'+fmt(n)+'</text>'}
+  const ticks=Array.from(new Set(Array.from({length:Math.min(7,points.length)},(_,i)=>Math.round(i*(points.length-1)/Math.max(1,Math.min(7,points.length)-1)))));
+  for(const i of ticks){svg+='<text x="'+x(i)+'" y="'+(H-12)+'" text-anchor="'+(i===0?'start':i===points.length-1?'end':'middle')+'" fill="#53675e" font-size="14">'+date(points[i].last)+'</text>'}
+  keys.forEach((k,ki)=>{
+    let run=[];
+    const flush=()=>{
+      if(!run.length)return;
+      const line=run.map(([i,v])=>x(i)+','+y(v.y)).join(' ');
+      if(f){
+        const polygon=[...run.map(([i,v])=>x(i)+','+y(v.hi)),...run.slice().reverse().map(([i,v])=>x(i)+','+y(v.lo))];
+        svg+='<polygon points="'+polygon.join(' ')+'" fill="#68a875" opacity=".28"/>';
+      }
+      svg+='<polyline fill="none" stroke="'+colors[ki]+'" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" points="'+line+'"/>';
+      if(run.length===1){const [i,v]=run[0];svg+='<circle r="3.5" cx="'+x(i)+'" cy="'+y(v.y)+'" fill="'+colors[ki]+'"/>'}
+      run=[];
+    };
+    points.forEach((p,i)=>{const v=p.values.get(k);if(v)run.push([i,v]);else flush()});flush();
+  });
+  svg+='<line id="cursor" stroke="#4f6254" stroke-dasharray="3 3" y1="'+T+'" y2="'+(H-B)+'"/>';
+  $('chart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc($('chartTitle').textContent)+'">'+svg+'</svg>';
+  lastChart={points,keys,x,index:points.length-1};
+  const inspect=e=>{const rect=$('chart').firstElementChild.getBoundingClientRect();selectPoint(Math.round((((e.clientX-rect.left)/rect.width)*W-L)/pw*(points.length-1)))};
+  $('chart').onpointermove=inspect;$('chart').onpointerdown=inspect;selectPoint(points.length-1);
+}
+function selectPoint(i){
+  if(!lastChart)return;
+  const {points,keys,x}=lastChart;i=Math.max(0,Math.min(points.length-1,i));lastChart.index=i;
+  const p=points[i],cursor=$('cursor');cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));
+  const detail=keys.map(k=>{const v=p.values.get(k);if(!v)return named(k)+' · no measurements';
+    if(feature())return named(k)+' '+format(v.y,3)+' · band '+format(v.lo,3)+' to '+format(v.hi,3)+' · variance '+format(v.variance,4)+' · '+format(v.n)+' plays';
+    return named(k)+' '+format(v.y,1);
+  });$('readout').textContent=(p.first===p.last?date(p.last):date(p.first)+' – '+date(p.last))+'  |  '+detail.join('   ·   ');
+}
+function renderMap(){
+  mi??=mapIndex(d,idx);
+  const basis=$('basis').value,count=Number($('neighbors').value),name=d.artists[artistId][0];
+  const list=neighbors(d,mi,artistId,basis,count);
+  $('artistSearch').value=name;$('mapTitle').textContent=name;$('mapKicker').textContent=$('basis').selectedOptions[0].text.toUpperCase();
+  $('mapNote').textContent=basis==='genre'?'Similarity is the fraction of shared source tags among all distinct tags on the two artists.':basis==='credit'?'Each connection counts distinct recordings in this archive with both artists in the same catalog credit.':'Each artist profile averages nine features across distinct measured tracks. Similarity uses standardized feature distances; the center artist has '+format(mi.profileSizes[artistId])+' measured tracks.';
+  $('connections').replaceChildren();
+  if(!list.length){$('network').innerHTML='<p class="empty">No documented connections for this artist in this view.</p>';$('connections').textContent='Try another artist or connection type.';return}
+  const cx=355,cy=200,W=710,H=410;
+  const pts=list.map((r,i)=>{const angle=2*Math.PI*i/list.length-Math.PI/2;return {...r,x:cx+225*Math.cos(angle),y:cy+150*Math.sin(angle)}});
+  let edges='',nodes='';
+  for(const [i,r] of pts.entries()){
+    const nm=d.artists[r.other][0],text=nm.length>21?nm.slice(0,20)+'…':nm;
+    const anchor=r.x>cx+30?'start':r.x<cx-30?'end':'middle',dx=anchor==='start'?9:anchor==='end'?-9:0,dy=anchor==='middle'?(r.y<cy?-14:24):4;
+    edges+='<line x1="'+cx+'" y1="'+cy+'" x2="'+r.x+'" y2="'+r.y+'" stroke="#9dab9b" stroke-width="'+(1+2*r.score/pts[0].score)+'"/>';
+    nodes+='<g class="node" role="button" aria-label="'+esc('Center on '+nm)+'" tabindex="0" data-artist="'+r.other+'"><title>'+esc(nm+' · '+r.detail)+'</title><circle cx="'+r.x+'" cy="'+r.y+'" r="8" fill="'+colors[i%5]+'"/><text x="'+(r.x+dx)+'" y="'+(r.y+dy)+'" text-anchor="'+anchor+'" font-size="13" fill="#263d30">'+esc(text)+'</text></g>';
+    const b=document.createElement('button');b.className='conn';b.title=r.detail;b.innerHTML=esc(nm)+'<span>'+ (basis==='credit'?format(r.score)+' tracks':format(r.score*100,0)+'%')+'</span>';b.onclick=()=>focusArtist(r.other);$('connections').append(b);
+  }
+  $('network').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" aria-label="Neighborhood of '+esc(name)+'">'+edges+'<circle cx="'+cx+'" cy="'+cy+'" r="38" fill="#dfedc4"/><circle cx="'+cx+'" cy="'+cy+'" r="18" fill="#245638"/><title>'+esc(name)+'</title>'+nodes+'</svg>';
+  $('network').querySelectorAll('[data-artist]').forEach(el=>{el.onclick=()=>focusArtist(Number(el.dataset.artist));el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});
+}
+function focusArtist(id){artistId=id;renderMap()}
+function artistOptions(){
+  const q=$('artistSearch').value.toLowerCase().trim();
+  const matches=d.artists.map(([name],i)=>[name,i]).filter(([n])=>n.toLowerCase().includes(q)).sort((a,b)=>idx.artistMinutes[b[1]]-idx.artistMinutes[a[1]]).slice(0,60);
+  options($('artistNames'),matches.map(([n])=>[n,n]));
+}
+function renderTags(){
+  const q=$('tagSearch').value.toLowerCase().trim(),rows=d.tags.filter(r=>r.some(v=>v.toLowerCase().includes(q))).sort((a,b)=>a[1].localeCompare(b[1])||a[2].localeCompare(b[2])||a[3].localeCompare(b[3]));
+  $('indexCount').textContent=format(rows.length)+' source tags';$('tagRows').innerHTML=rows.map(([t,c,f,v])=>'<tr>'+[c,f,v,t].map(s=>'<td>'+esc(s)+'</td>').join('')+'</tr>').join('');
+}
+function route(){
+  const page=['map','genres'].includes(location.hash.slice(1))?location.hash.slice(1):'timeline';
+  const pages={timeline:['Listening timeline','Trace the artists, genres and sounds that shaped your listening.'],map:['Artist map','Explore how the artists in your archive connect.'],genres:['Genre index','Explore the three-level classification behind your listening history.']};
+  for(const key of Object.keys(pages))$(key).hidden=key!==page;
+  document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  $('pageTitle').textContent=pages[page][0];$('intro').textContent=pages[page][1];
+  if(page==='map')renderMap();if(page==='genres')renderTags();
+}
+async function start(){
+  const response=await fetch('archive.json.gz');if(!response.ok)throw Error('Archive unavailable');
+  const bytes=await response.arrayBuffer();
+  d=new Uint8Array(bytes)[0]===31?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
+  idx=indexArchive(d);
+  $('minutes').textContent=format(sum(idx.trackMinutes))+' min';$('plays').textContent=format(d.music);
+  $('artistCount').textContent=format(new Set(d.tracks.map(t=>t[0])).size);$('albumCount').textContent=format(d.albums.length);
+  $('period').textContent=date(0)+' — '+date(idx.months.length-1);
+  options($('window'),Array.from({length:12},(_,i)=>[i+1,(i+1)+(i===0?' month':' months')]));$('window').value='3';
+  options($('featureOptions'),d.featureNames.map((f,i)=>['f:'+i,label(f)]));
+  for(const key of ['from','to']){const el=$(key);el.min=iso(0);el.max=iso(idx.months.length-1);el.value=key==='from'?el.min:el.max}
+  $('group').onchange=resetGroup;
+  for(const id of ['metric','mode','stat','window','from','to'])$(id).onchange=renderTimeline;
+  $('threshold').oninput=renderTimeline;$('seriesSearch').oninput=renderPicker;
+  $('chart').onkeydown=e=>{if(lastChart&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();selectPoint(lastChart.index+(e.key==='ArrowRight'?1:-1))}};
+  artistId=idx.artistMinutes.indexOf(Math.max(...idx.artistMinutes));
+  $('artistSearch').oninput=()=>{artistOptions();const i=d.artists.findIndex(([n])=>n.toLowerCase()===$('artistSearch').value.toLowerCase());if(i>=0)focusArtist(i)};
+  $('artistSearch').onchange=()=>{const q=$('artistSearch').value.trim().toLowerCase();if(!q)return;const i=d.artists.findIndex(([n])=>n.toLowerCase()===q);if(i<0){$('artistSearch').setCustomValidity('Choose an artist from the archive.');$('artistSearch').reportValidity();$('artistSearch').setCustomValidity('')}};
+  $('artistSearch').onfocus=()=>{$('artistSearch').select();artistOptions()};
+  $('basis').onchange=renderMap;$('neighbors').onchange=renderMap;$('tagSearch').oninput=renderTags;
+  if(d.nomenclatureUrl){$('driveLink').href=d.nomenclatureUrl;$('driveLink').hidden=false}
+  const cov=d.coverage||{};
+  $('notes').innerHTML='<p>Music plays from the audio and video exports are grouped by UTC calendar month. '+format(d.excluded)+' records without usable music metadata or duration were excluded. Album names are paired with artists.</p><p>Moving averages divide by calendar months available in the selected window, including silent months. Discrete bins start at the selected first month and use totals. Boundary months reflect the export coverage. Stream counts use a strict greater-than threshold.</p><p>Genre paths come from catalog artist tags. Unclassified includes missing tags, descriptive tags and unresolved tags. '+format(cov.genreArtists||0)+' exported artists have genre metadata. Audio features use exact track IDs. Missing values leave gaps. Variance is the population variance across measured plays. Pitch class is encoded 0–11 (C–B) and its numeric mean is not a musical key.</p><p>Catalogs: '+(d.sources||[]).filter(s=>/^https:\/\//.test(s.url)).map(s=>'<a target="_blank" rel="noreferrer" href="'+esc(s.url)+'">'+esc(s.title)+'</a>').join(' · ')+'</p>';
+  $('status').hidden=true;$('methods').hidden=false;resetGroup();route();window.addEventListener('hashchange',()=>{route();window.scrollTo(0,0)});
+}
+start().catch(e=>{$('status').hidden=false;$('status').textContent='The archive could not be opened. Reload this page to try again.';console.error(e)});
