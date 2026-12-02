@@ -163,3 +163,44 @@ test('ten thin layers retain distinct labels after a width change', async () => 
     }
   }
 })
+
+test('all-listening and selected-series scales use the active metric and period', () => {
+  const subset = { ...opts, selected: new Set(['B']) }
+  for (const [metric, amount, total] of [
+    ['minutes', 1.25, 3.5],
+    ['streams', 0.5, 2],
+  ]) {
+    for (const mode of ['rolling', 'bins']) {
+      const divisor = mode === 'rolling' ? 3 : 1
+      const point = (scale) =>
+        timeline(data, idx, { ...subset, metric, mode, scale }).points.at(-1)
+      const raw = point('raw'),
+        all = point('all'),
+        selected = point('selected')
+      assert.equal(raw.volume, total / divisor)
+      assert.equal(raw.selectedVolume, amount / divisor)
+      assert.equal(raw.values.get('B').y, amount / divisor)
+      assert.ok(
+        Math.abs(all.values.get('B').y - (100 * amount) / total) < 1e-10,
+      )
+      assert.equal(selected.values.get('B').y, 100)
+      assert.equal(selected.values.get('B').amount, raw.selectedVolume)
+    }
+  }
+})
+
+test('silent periods have empty composition and finite coordinates on either percent scale', () => {
+  for (const scale of ['all', 'selected']) {
+    const [point] = timeline(data, idx, {
+      ...opts,
+      start: 1,
+      end: 1,
+      scale,
+    }).points
+    assert.equal(point.volume, 0)
+    assert.equal(point.selectedVolume, 0)
+    assert.ok(
+      [...point.values.values()].every((v) => v.y === 0 && v.amount === 0),
+    )
+  }
+})

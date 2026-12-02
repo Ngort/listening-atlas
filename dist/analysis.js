@@ -134,7 +134,7 @@ export function timeline(d, idx, o) {
         const amount = (agg.get(k) || 0) / divisor
         values.set(k, {
           amount,
-          y: base === null ? amount : base > 0 ? (100 * amount) / base : 0,
+          y: base === null ? amount : base > 0 ? (amount / base) * 100 : 0,
         })
       }
     }

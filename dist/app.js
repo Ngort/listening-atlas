@@ -511,6 +511,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
     })
   lastChart = { points, keys, f, x, width: W, low, high, index: null }
   const inspect = (e) => {
+    if (!lastChart) return
     const rect = $('chart').firstElementChild.getBoundingClientRect()
     const fraction = (((e.clientX - rect.left) / rect.width) * W - L) / pw
     selectPoint(
