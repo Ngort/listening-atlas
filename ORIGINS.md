@@ -39,6 +39,8 @@ python scripts/geography.py > /path/to/private-work/geography-v1.1.json
 
 The pipeline downloads public, global catalogs before matching locally. MusicBrainz supplies the beginning area for an eligible artist type. Its area relationships connect a birthplace or formation place to a country. Wikidata supplies P19 (place of birth) for a human or P740 (location of formation) for an eligible musical ensemble. P1902 is the Spotify artist identifier. When several documented places agree on one country, a country can be known even when the exact locality is unresolved. [MusicBrainz artist areas](https://musicbrainz.org/doc/Artist) · [Wikidata birthplace](https://www.wikidata.org/wiki/Property:P19) · [Wikidata formation place](https://www.wikidata.org/wiki/Property:P740)
 
+The local matcher first looks for a Spotify artist ID credited on a track in the archive. A unique artist name paired with an independently credited MusicBrainz release title can also establish identity. It discards generic or self-titled releases as evidence. For the remaining names, it requires a unique multiword canonical name of at least eight characters and matching MusicBrainz, Wikidata and Spotify links. If accepted sources disagree on the country, artist identity or whether the artist is a person or a group, the origin stays Unknown. The private output retains the evidence used for each accepted match.
+
 The artist neighborhood links to the source record. The timeline's **Choose series within** menu narrows the picker and Top N buttons to a branch. **% of all listening** keeps the archive-wide denominator for each time slice. **% of selected series** shows the mix within the selection.
 
 ## Re-query or reproduce a run
