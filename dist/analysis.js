@@ -1,134 +1,220 @@
-export const sum = a => a.reduce((x,y)=>x+y,0);
-const add = (map,k,v) => map.set(k,(map.get(k)||0)+v);
+export const sum = (a) => a.reduce((x, y) => x + y, 0)
+const add = (map, k, v) => map.set(k, (map.get(k) || 0) + v)
 export function indexArchive(d) {
-  const months=Array.from({length:d.records[d.records.length-1][0]+1},()=>[]);
-  const trackMinutes=d.tracks.map(()=>0), artistMinutes=d.artists.map(()=>0);
-  for(const row of d.records) {
-    const [month,track,ms,n]=row;
-    months[month].push(row);
-    trackMinutes[track]+=ms*n/60000;
-    artistMinutes[d.tracks[track][0]]+=ms*n/60000;
+  const months = Array.from(
+    { length: d.records[d.records.length - 1][0] + 1 },
+    () => []
+  )
+  const trackMinutes = d.tracks.map(() => 0),
+    artistMinutes = d.artists.map(() => 0)
+  for (const row of d.records) {
+    const [month, track, ms, n] = row
+    months[month].push(row)
+    trackMinutes[track] += (ms * n) / 60000
+    artistMinutes[d.tracks[track][0]] += (ms * n) / 60000
   }
-  const paths=d.artists.map(([,tags])=>{
-    const distinct=new Map(tags.map(i=>{const path=d.tags[i].slice(1);return [JSON.stringify(path),path]}));
-    return distinct.size?[...distinct.values()]:[['Unclassified','No catalog genre','No catalog genre']];
-  });
-  const genreWeights=[0,1,2].map(level=>paths.map(list=>{
-    const weights=new Map();
-    for(const path of list) add(weights,path[level],1/list.length);
-    return [...weights];
-  }));
-  return {months,trackMinutes,artistMinutes,genreWeights};
+  const paths = d.artists.map(([, tags]) => {
+    const distinct = new Map(
+      tags.map((i) => {
+        const path = d.tags[i].slice(1)
+        return [JSON.stringify(path), path]
+      })
+    )
+    return distinct.size
+      ? [...distinct.values()]
+      : [['Unknown', 'No catalog genre', 'No catalog genre']]
+  })
+  const genreWeights = [0, 1, 2].map((level) =>
+    paths.map((list) => {
+      const weights = new Map()
+      for (const path of list) add(weights, path[level], 1 / list.length)
+      return [...weights]
+    })
+  )
+  return { months, trackMinutes, artistMinutes, genreWeights }
 }
-export function groups(d,idx,by,track) {
-  const [artist,album]=d.tracks[track];
-  if(by==='artist')return [[String(artist),1]];
-  if(by==='album')return [[String(album),1]];
-  return idx.genreWeights[Number(by)-1][artist];
+export function groups(d, idx, by, track) {
+  const [artist, album] = d.tracks[track]
+  if (by === 'artist') return [[String(artist), 1]]
+  if (by === 'album') return [[String(album), 1]]
+  return idx.genreWeights[Number(by) - 1][artist]
 }
-export function seriesRanks(d,idx,by) {
-  const ranks=new Map();
-  idx.trackMinutes.forEach((minutes,t)=>{for(const [name,w] of groups(d,idx,by,t))add(ranks,name,minutes*w)});
-  return [...ranks].sort((a,b)=>b[1]-a[1]).map(r=>r[0]);
+export function seriesRanks(d, idx, by) {
+  const ranks = new Map()
+  idx.trackMinutes.forEach((minutes, t) => {
+    for (const [name, w] of groups(d, idx, by, t)) add(ranks, name, minutes * w)
+  })
+  return [...ranks].sort((a, b) => b[1] - a[1]).map((r) => r[0])
 }
-function quantile(values,n,fraction) {
-  const h=(n-1)*fraction,lo=Math.floor(h),hi=Math.ceil(h);
-  let seen=0,lower;
-  for(const [val,count] of values){
-    seen+=count;
-    if(lower===undefined && seen>lo)lower=val;
-    if(seen>hi)return lower+(val-lower)*(h-lo);
+function quantile(values, n, fraction) {
+  const h = (n - 1) * fraction,
+    lo = Math.floor(h),
+    hi = Math.ceil(h)
+  let seen = 0,
+    lower
+  for (const [val, count] of values) {
+    seen += count
+    if (lower === undefined && seen > lo) lower = val
+    if (seen > hi) return lower + (val - lower) * (h - lo)
   }
 }
-export function moments(hist,stat) {
-  const values=[...hist].sort((a,b)=>a[0]-b[0]);
-  const n=sum(values.map(v=>v[1]));
-  if(!n)return null;
-  const mean=sum(values.map(([v,c])=>v*c))/n;
-  const variance=sum(values.map(([v,c])=>(v-mean)**2*c))/n;
-  if(stat==='median')return {y:quantile(values,n,.5),lo:quantile(values,n,.25),hi:quantile(values,n,.75),variance,n};
-  const width=stat==='variance'?variance:Math.sqrt(variance);
-  return {y:mean,lo:mean-width,hi:mean+width,variance,n};
+export function moments(hist, stat) {
+  const values = [...hist].sort((a, b) => a[0] - b[0])
+  const n = sum(values.map((v) => v[1]))
+  if (!n) return null
+  const mean = sum(values.map(([v, c]) => v * c)) / n
+  const variance = sum(values.map(([v, c]) => (v - mean) ** 2 * c)) / n
+  if (stat === 'median')
+    return {
+      y: quantile(values, n, 0.5),
+      lo: quantile(values, n, 0.25),
+      hi: quantile(values, n, 0.75),
+      variance,
+      n,
+    }
+  const width = stat === 'variance' ? variance : Math.sqrt(variance)
+  return { y: mean, lo: mean - width, hi: mean + width, variance, n }
 }
-export function timeline(d,idx,o) {
-  const feature=o.by.startsWith('f:'), fi=feature?Number(o.by.slice(2)):-1;
-  let matched=0,total=0;
-  const monthly=idx.months.slice(o.start,o.end+1).map(rows=>{
-    const bucket=new Map();
-    for(const [,t,ms,n] of rows){
-      total+=n;
-      if(feature){
-        const id=d.tracks[t][2], value=id===null?null:d.features[id][fi];
-        if(value==null)continue;
-        matched+=n;add(bucket,value,n);
-      }else{
-        const amount=o.metric==='minutes'?ms*n/60000:(ms>o.threshold*1000?n:0);
-        for(const [key,w] of groups(d,idx,o.by,t)){
-          if(o.selected.has(key))add(bucket,key,w*amount);
+export function timeline(d, idx, o) {
+  const feature = o.by.startsWith('f:'),
+    fi = feature ? Number(o.by.slice(2)) : -1
+  let matched = 0,
+    total = 0
+  const monthly = idx.months.slice(o.start, o.end + 1).map((rows) => {
+    const bucket = new Map()
+    for (const [, t, ms, n] of rows) {
+      total += n
+      if (feature) {
+        const id = d.tracks[t][2],
+          value = id === null ? null : d.features[id][fi]
+        if (value == null) continue
+        matched += n
+        add(bucket, value, n)
+      } else {
+        const amount =
+          o.metric === 'minutes'
+            ? (ms * n) / 60000
+            : ms > o.threshold * 1000
+              ? n
+              : 0
+        for (const [key, w] of groups(d, idx, o.by, t)) {
+          if (o.selected.has(key)) add(bucket, key, w * amount)
         }
       }
     }
-    return bucket;
-  });
-  const bins=o.mode==='bins',points=[];
-  for(let i=0;i<monthly.length;i+=bins?o.width:1){
-    const first=bins?i:Math.max(0,i-o.width+1);
-    const last=bins?Math.min(i+o.width,monthly.length)-1:i;
-    const agg=new Map();
-    for(let j=first;j<=last;j++){for(const [k,v] of monthly[j])add(agg,k,v)}
-    const values=new Map();
-    if(feature)values.set('feature',moments(agg,o.stat));
-    else for(const k of o.selected)values.set(k,{y:(agg.get(k)||0)/(bins?1:last-first+1)});
-    points.push({first:o.start+first,last:o.start+last,values});
+    return bucket
+  })
+  const bins = o.mode === 'bins',
+    points = []
+  for (let i = 0; i < monthly.length; i += bins ? o.width : 1) {
+    const first = bins ? i : Math.max(0, i - o.width + 1)
+    const last = bins ? Math.min(i + o.width, monthly.length) - 1 : i
+    const agg = new Map()
+    for (let j = first; j <= last; j++) {
+      for (const [k, v] of monthly[j]) add(agg, k, v)
+    }
+    const values = new Map()
+    if (feature) values.set('feature', moments(agg, o.stat))
+    else
+      for (const k of o.selected)
+        values.set(k, { y: (agg.get(k) || 0) / (bins ? 1 : last - first + 1) })
+    points.push({ first: o.start + first, last: o.start + last, values })
   }
-  return {points,matched,total};
+  return { points, matched, total }
 }
-export function mapIndex(d,idx) {
-  const credits=d.artists.map(()=>new Map()), profiles=d.artists.map(()=>new Map());
-  const fields=['acousticness','danceability','energy','instrumentalness','liveness','speechiness','valence','tempo','loudness'].map(k=>d.featureNames.indexOf(k));
-  const seen=new Set();
-  d.tracks.forEach(([artist,album,fi,names,uri],t)=>{
-    const track=uri||String(t);
-    if(fi!==null){
-      const vector=fields.map(i=>d.features[fi][i]);
-      if(vector.every(Number.isFinite))profiles[artist].set(track,vector);
+export function mapIndex(d, idx) {
+  const credits = d.artists.map(() => new Map()),
+    profiles = d.artists.map(() => new Map())
+  const fields = [
+    'acousticness',
+    'danceability',
+    'energy',
+    'instrumentalness',
+    'liveness',
+    'speechiness',
+    'valence',
+    'tempo',
+    'loudness',
+  ].map((k) => d.featureNames.indexOf(k))
+  const seen = new Set()
+  d.tracks.forEach(([artist, album, fi, names, uri], t) => {
+    const track = uri ?? String(t)
+    if (fi !== null) {
+      const vector = fields.map((i) => d.features[fi][i])
+      if (vector.every(Number.isFinite)) profiles[artist].set(track, vector)
     }
-    if(seen.has(track))return;
-    seen.add(track);
-    for(let i=0;i<names.length;i++)for(let j=i+1;j<names.length;j++){
-      add(credits[names[i]],names[j],1);add(credits[names[j]],names[i],1);
-    }
-  });
-  const stats=profiles.map(rows=>{
-    if(!rows.size)return null;
-    const totals=fields.map(()=>0);
-    for(const vals of rows.values())vals.forEach((v,i)=>totals[i]+=v);
-    return totals.map(v=>v/rows.size);
-  });
-  const valid=stats.filter(Boolean);
-  const scales=fields.map((_,i)=>{
-    if(!valid.length)return 1;
-    const mean=sum(valid.map(a=>a[i]))/valid.length;
-    return Math.sqrt(sum(valid.map(a=>(a[i]-mean)**2))/valid.length)||1;
-  });
-  return {credits,stats,scales,profileSizes:profiles.map(v=>v.size),tags:d.artists.map(a=>new Set(a[1])),artistMinutes:idx.artistMinutes};
-}
-export function neighbors(d,mi,id,basis,limit){
-  const found=[];
-  if(basis==='credit'){
-    for(const [other,n] of mi.credits[id])found.push({other,score:n,detail:n+' shared '+(n===1?'track':'tracks')});
-  }else for(let other=0;other<d.artists.length;other++){
-    if(other===id)continue;
-    if(basis==='genre'){
-      const a=mi.tags[id], b=mi.tags[other];
-      const common=[...a].filter(v=>b.has(v));
-      if(common.length)found.push({other,score:common.length/(a.size+b.size-common.length),detail:common.map(v=>d.tags[v][0]).join(', ')});
-    }else{
-      const a=mi.stats[id],b=mi.stats[other];
-      if(!a||!b)continue;
-      const distance=Math.sqrt(sum(a.map((v,i)=>((v-b[i])/mi.scales[i])**2))/a.length);
-      found.push({other,score:1/(1+distance),detail:mi.profileSizes[other]+' measured tracks'});
-    }
+    if (seen.has(track)) return
+    seen.add(track)
+    for (let i = 0; i < names.length; i++)
+      for (let j = i + 1; j < names.length; j++) {
+        add(credits[names[i]], names[j], 1)
+        add(credits[names[j]], names[i], 1)
+      }
+  })
+  const stats = profiles.map((rows) => {
+    if (!rows.size) return null
+    const totals = fields.map(() => 0)
+    for (const vals of rows.values()) vals.forEach((v, i) => (totals[i] += v))
+    return totals.map((v) => v / rows.size)
+  })
+  const valid = stats.filter(Boolean)
+  const scales = fields.map((_, i) => {
+    if (!valid.length) return 1
+    const mean = sum(valid.map((a) => a[i])) / valid.length
+    return (
+      Math.sqrt(sum(valid.map((a) => (a[i] - mean) ** 2)) / valid.length) || 1
+    )
+  })
+  return {
+    credits,
+    stats,
+    scales,
+    profileSizes: profiles.map((v) => v.size),
+    tags: d.artists.map((a) => new Set(a[1])),
+    artistMinutes: idx.artistMinutes,
   }
-  return found.sort((a,b)=>b.score-a.score||mi.artistMinutes[b.other]-mi.artistMinutes[a.other]).slice(0,limit);
+}
+export function neighbors(d, mi, id, basis, limit) {
+  const found = []
+  if (basis === 'credit') {
+    for (const [other, n] of mi.credits[id])
+      found.push({
+        other,
+        score: n,
+        detail: n + ' shared ' + (n === 1 ? 'track' : 'tracks'),
+      })
+  } else
+    for (let other = 0; other < d.artists.length; other++) {
+      if (other === id) continue
+      if (basis === 'genre') {
+        const a = mi.tags[id],
+          b = mi.tags[other]
+        const common = [...a].filter((v) => b.has(v))
+        if (common.length)
+          found.push({
+            other,
+            score: common.length / (a.size + b.size - common.length),
+            detail: common.map((v) => d.tags[v][0]).join(', '),
+          })
+      } else {
+        const a = mi.stats[id],
+          b = mi.stats[other]
+        if (!a || !b) continue
+        const distance = Math.sqrt(
+          sum(a.map((v, i) => ((v - b[i]) / mi.scales[i]) ** 2)) / a.length
+        )
+        found.push({
+          other,
+          score: 1 / (1 + distance),
+          detail: mi.profileSizes[other] + ' measured tracks',
+        })
+      }
+    }
+  return found
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        mi.artistMinutes[b.other] - mi.artistMinutes[a.other]
+    )
+    .slice(0, limit)
 }

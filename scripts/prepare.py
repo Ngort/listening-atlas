@@ -13,6 +13,7 @@ def build(history, enrichment, taxonomy):
     artists, albums, tracks = {}, {}, {}
     records, track_rows = [], []
     features = []
+    recording_ids = {}
     months = collections.Counter()
     music = skipped = 0
     source = enrichment.get("tracks", {})
@@ -49,7 +50,8 @@ def build(history, enrichment, taxonomy):
                     features.append(vals)
                 credits = list(dict.fromkeys(artist_id(n) for n in metadata.get("artists", []) if n))
                 # Keep documented co-credits distinct from the album artist in the export.
-                track_rows.append([ai, album_id, fi, credits, uri])
+                recording_id = recording_ids.setdefault(uri or key, len(recording_ids))
+                track_rows.append([ai, album_id, fi, credits, recording_id])
             months[(calendar, tracks[key], duration)] += 1
             music += 1
     if not months:

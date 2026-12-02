@@ -1,5 +1,22 @@
 # Listening Atlas
 
-A private ChatGPT Site for exploring an extended Spotify history by month, genre, artist, album and track features. The repository contains the application and preprocessing code. Generated data is stored separately.
+A private ChatGPT Site for exploring an extended Spotify history. This repository contains the buildless web application and preprocessing code. A separate owner-private Sites deployment holds the generated dataset. The browser performs all interactive queries against that dataset.
 
-The browser uses locally computed calendar windows and bins. All joins to bulk music catalogs happen during preprocessing. Listening history and credentials are excluded from version control.
+## Prepare a dataset
+
+Use Python 3.10 or later with DuckDB installed. Keep the history, catalogs and outputs in a directory outside this checkout. The enrichment script downloads bulk catalogs and performs its joins locally. See its module documentation for the optional sources and disk requirements.
+
+```sh
+python scripts/enrich.py /path/to/spotify-history /path/to/catalogs /path/to/enrichment.json --download-catalogs
+python scripts/taxonomy.py /path/to/catalogs/tags.json /path/to/genre-nomenclature.json
+python scripts/prepare.py /path/to/spotify-history /path/to/enrichment.json /path/to/genre-nomenclature.json dist/archive.json.gz
+```
+
+To use a maintained crosswalk, pass the JSON downloaded from Drive as the third argument to prepare.py. Add `--nomenclature-url` with its Drive URL to enable the link in the genre index. Serve the dist directory with any static HTTP server. The generated archive is ignored by Git.
+
+## Calculations
+
+- Genre totals split each play equally across distinct three-level paths, then roll up those shares.
+- The timeline uses UTC calendar months. Rolling volume divides by months in the available window. Discrete volume sums each bin. The stream threshold uses strict greater-than.
+- Audio-feature statistics weight each measured play equally. The mean view shows one population standard deviation on either side and reports numeric population variance on inspection. The numeric variance-band option draws the requested literal bounds. Median bands show the 25th and 75th percentiles with linear interpolation.
+- Genre-map edges use Jaccard similarity of source tags. Collaboration edges count distinct co-credited recordings. Sound similarity compares mean profiles across nine standardized continuous features, with one vote per distinct measured recording.
