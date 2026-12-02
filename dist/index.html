@@ -97,6 +97,13 @@
                 <option value="selected">100% of selected series</option>
               </select></label
             >
+            <label id="categoryScaleLabel" hidden
+              >Scale<select id="categoryScale">
+                <option value="raw">Measured plays</option>
+                <option value="all" selected>100% of measured plays</option>
+                <option value="selected">100% of selected categories</option>
+              </select></label
+            >
             <label id="thresholdLabel" hidden
               >Threshold (seconds)<input
                 id="threshold"
@@ -134,6 +141,8 @@
               <div class="presets" aria-label="Select top series">
                 <button type="button" id="top5">Top 5</button>
                 <button type="button" id="top10">Top 10</button>
+                <button type="button" id="top15">Top 15</button>
+                <button type="button" id="top20">Top 20</button>
               </div>
               <small id="presetNote"
                 >Ranked by listening minutes across the archive.</small

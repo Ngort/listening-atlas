@@ -10,6 +10,8 @@ import {
   indexArchive,
   seriesRanks,
   topSeries,
+  isCategorical,
+  rankedCategories,
   timeline,
   mapIndex,
   neighbors,
@@ -28,6 +30,16 @@ const colors = [
   '#222222',
   '#897523',
   '#737373',
+  '#237A83',
+  '#95344F',
+  '#3E5D99',
+  '#976640',
+  '#527844',
+  '#872F67',
+  '#2982A1',
+  '#835922',
+  '#48445E',
+  '#526B78',
 ]
 const dashes = [
   '',
@@ -40,6 +52,16 @@ const dashes = [
   '10 3 3 3',
   '6 3 2 3',
   '12 3 2 3 2 3',
+  '6 2 1 2',
+  '2 4 7 4',
+  '4 4',
+  '9 2 4 2',
+  '1 3',
+  '7 4',
+  '14 3 1 3',
+  '5 3 1 3',
+  '2 4 2 2',
+  '10 4 2 4',
 ]
 const esc = (s) =>
   String(s).replace(
@@ -55,10 +77,10 @@ const options = (el, values) =>
   el.replaceChildren(...values.map(([id, name]) => new Option(name, id)))
 const labels = {
   tempo: 'Tempo (BPM)',
-  duration_ms: 'Track duration (ms)',
+  duration_ms: 'Track duration (min)',
   time_signature: 'Time signature',
-  key: 'Pitch class (0–11)',
-  mode: 'Mode (minor 0, major 1)',
+  key: 'Pitch class',
+  mode: 'Major / minor mode',
   loudness: 'Loudness (dB)',
 }
 const label = (k) => labels[k] || k[0].toUpperCase() + k.slice(1)
@@ -83,7 +105,11 @@ const monthNum = (s) => {
   return y * 12 + m - 1 - d.start
 }
 const group = () => $('group').value
-const feature = () => group().startsWith('f:')
+const featureName = () =>
+  group().startsWith('f:') ? d.featureNames[Number(group().slice(2))] : null
+const category = () => isCategorical(featureName())
+const feature = () => Boolean(featureName()) && !category()
+const currentScale = () => $(category() ? 'categoryScale' : 'scale').value
 function named(key) {
   if (group() === 'artist') return d.artists[+key][0]
   if (group() === 'album') {
@@ -94,10 +120,14 @@ function named(key) {
   return key
 }
 function resetGroup() {
-  if (!feature()) {
+  if (category()) {
+    rank = rankedCategories(d, Number(group().slice(2)))
+    selected = new Set(rank)
+    $('presetNote').textContent = 'Ranked by measured plays across the archive.'
+  } else if (!feature()) {
     rank = seriesRanks(d, idx, group())
     $('presetNote').textContent = idx.eligibleGenres[Number(group()) - 1]
-      ? 'Ranked by archive minutes. Top picks skip unclassified and generic genres.'
+      ? 'Ranked by archive minutes. Top picks include “(broadly)” genres and skip unclassified or missing tags.'
       : 'Ranked by listening minutes across the archive.'
     selected = new Set(topSeries(rank, idx, group(), 5))
   }
@@ -116,7 +146,7 @@ function renderPicker() {
         input = document.createElement('input')
       input.type = 'checkbox'
       input.checked = selected.has(k)
-      input.disabled = !input.checked && selected.size >= 10
+      input.disabled = !input.checked && !category() && selected.size >= 20
       input.onchange = () => {
         if (input.checked) selected.add(k)
         else selected.delete(k)
@@ -135,11 +165,13 @@ function renderTimeline() {
   $('barOption').hidden = !bins
   $('barOption').disabled = !bins
   if (!bins && $('display').value === 'bars') $('display').value = 'series'
-  $('scaleLabel').hidden = f
-  $('metricLabel').hidden = f
+  const cat = category()
+  $('scaleLabel').hidden = f || cat
+  $('categoryScaleLabel').hidden = !cat
+  $('metricLabel').hidden = f || cat
   $('statLabel').hidden = !f
   $('seriesTools').hidden = f
-  $('thresholdLabel').hidden = f || $('metric').value !== 'streams'
+  $('thresholdLabel').hidden = f || cat || $('metric').value !== 'streams'
   const start = monthNum($('from').value),
     end = monthNum($('to').value)
   if (
@@ -160,6 +192,7 @@ function renderTimeline() {
   const cutoff = Number($('threshold').value)
   if (
     !f &&
+    !cat &&
     $('metric').value === 'streams' &&
     (!Number.isFinite(cutoff) || cutoff < 0 || !$('threshold').value)
   ) {
@@ -170,7 +203,7 @@ function renderTimeline() {
   }
   const res = timeline(d, idx, {
     by: group(),
-    scale: $('scale').value,
+    scale: currentScale(),
     start,
     end,
     metric: $('metric').value,
@@ -182,16 +215,23 @@ function renderTimeline() {
   })
   const title = f
     ? named('feature')
-    : $('metric').value === 'minutes'
-      ? 'Minutes listened'
-      : 'Streams above ' + format(cutoff, 2) + ' seconds'
-  const scale = $('scale').value
+    : cat
+      ? label(featureName()) +
+        (currentScale() === 'raw' ? ' · measured plays' : '')
+      : $('metric').value === 'minutes'
+        ? 'Minutes listened'
+        : 'Streams above ' + format(cutoff, 2) + ' seconds'
+  const scale = currentScale()
   $('chartTitle').textContent =
     f || scale === 'raw'
       ? title
       : title +
         ' · ' +
-        (scale === 'all' ? '% of all listening' : '% of selected series')
+        (scale === 'all'
+          ? cat
+            ? '% of measured plays'
+            : '% of all listening'
+          : '% of selected series')
   $('chartExplain').textContent = f
     ? stat === 'median'
       ? 'Median with a 25th–75th percentile band.'
@@ -201,24 +241,35 @@ function renderTimeline() {
     : bins
       ? 'Totals in non-overlapping calendar bins.'
       : 'Average per calendar month in each trailing window.'
+  if (cat)
+    $('chartExplain').textContent =
+      (bins
+        ? 'Plays per category in each bin.'
+        : 'Plays per category in each trailing window.') +
+      (scale === 'raw' && !bins ? ' Counts are monthly averages.' : '')
+  if (f && featureName() === 'duration_ms')
+    $('chartExplain').textContent +=
+      ' Duration is measured in minutes. The band stops at zero.'
   if (!f && $('display').value !== 'series')
     $('chartExplain').textContent += ' The stack totals the selected series.'
   if (!f && scale === 'all')
-    $('chartExplain').textContent +=
-      ' Each share uses all matching listening in the period.'
+    $('chartExplain').textContent += cat
+      ? ' Each share uses plays with a known category.'
+      : ' Each share uses all matching listening in the period.'
   if (!f && scale === 'selected')
     $('chartExplain').textContent +=
       ' Selected series sum to 100% in each period with listening.'
   const keys = f ? ['feature'] : [...selected]
   drawChart(res.points, keys, f)
-  $('coverage').textContent = f
-    ? format(res.matched) +
-      ' of ' +
-      format(res.total) +
-      ' plays have this feature in the selected dates. Each play has equal weight.'
-    : group() === 'artist' || group() === 'album'
-      ? 'Ranked by listening time across the archive. Choose up to ten series.'
-      : 'Genre shares sum to one play across distinct paths. Choose up to ten series.'
+  $('coverage').textContent =
+    f || cat
+      ? format(res.matched) +
+        ' of ' +
+        format(res.total) +
+        ' plays have this feature in the selected dates. Each play has equal weight.'
+      : group() === 'artist' || group() === 'album'
+        ? 'Ranked by listening time across the archive. Choose up to twenty series.'
+        : 'Genre shares sum to one play across distinct paths. Choose up to twenty series.'
   if (!f) {
     $('legend').replaceChildren(
       ...keys.map((k, i) => {
@@ -276,7 +327,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
     high = Math.max(0, ...all.map((v) => v.hi ?? v.y))
   const layers = !f && (area || bars) ? stackLayers(points, keys) : []
   if (layers.length) high = Math.max(0, ...layers.at(-1).map((p) => p.upper))
-  const percentage = !f && $('scale').value !== 'raw'
+  const percentage = !f && currentScale() !== 'raw'
   if (percentage) high = 100
   if (high === low) high = low + 1
   const x = (i) =>
@@ -561,8 +612,10 @@ function selectPoint(i) {
       format(v.lo, 3) +
       ' to ' +
       format(v.hi, 3) +
+      (featureName() === 'duration_ms' ? ' min' : '') +
       ' · variance ' +
       format(v.variance, 4) +
+      (featureName() === 'duration_ms' ? ' min²' : '') +
       ' · ' +
       format(v.n) +
       ' plays'
@@ -586,7 +639,7 @@ function selectPoint(i) {
       '</span></div>'
     return
   }
-  const onlySelected = $('scale').value === 'selected'
+  const onlySelected = currentScale() === 'selected'
   const denominator = onlySelected ? p.selectedVolume : p.volume
   const entries = keys.map((k, index) => ({
     name: named(k),
@@ -596,14 +649,20 @@ function selectPoint(i) {
   const remainder = p.volume - p.selectedVolume
   if (!onlySelected && remainder > Math.max(p.volume * 1e-12, 0))
     entries.push({
-      name: 'Other listening',
+      name: category() ? 'Other measured categories' : 'Other listening',
       amount: remainder,
       color: '#c5c9cb',
     })
-  const unit = $('metric').value === 'minutes' ? 'min' : 'streams'
+  const unit = category()
+    ? 'plays'
+    : $('metric').value === 'minutes'
+      ? 'min'
+      : 'streams'
   const description = onlySelected
     ? 'Share of selected series'
-    : 'Share of all listening'
+    : category()
+      ? 'Share of measured plays'
+      : 'Share of all listening'
   const heading =
     title +
     ' · ' +
@@ -1062,11 +1121,12 @@ async function start() {
     'to',
     'display',
     'scale',
+    'categoryScale',
   ])
     $(id).onchange = renderTimeline
   $('threshold').oninput = renderTimeline
   $('seriesSearch').oninput = renderPicker
-  for (const n of [5, 10]) {
+  for (const n of [5, 10, 15, 20]) {
     $('top' + n).onclick = () => {
       selected = new Set(topSeries(rank, idx, group(), n))
       $('seriesSearch').value = ''
@@ -1115,7 +1175,7 @@ async function start() {
     format(d.excluded) +
     ' records without usable music metadata or duration were excluded. Album names are paired with artists.</p><p>Moving averages divide by calendar months available in the selected window, including silent months. Discrete bins start at the selected first month and use totals. Boundary months reflect the export coverage. Stream counts use a strict greater-than threshold.</p><p>Genre paths come from catalog artist tags. Unknown identifies artists without catalog tags. Unclassified preserves descriptive and unresolved tags. ' +
     format(cov.genreArtists || 0) +
-    ' exported artists have genre metadata. Audio features use exact track IDs. Missing values leave gaps. Variance is the population variance across measured plays. Pitch class is encoded 0–11 (C–B) and its numeric mean is not a musical key.</p><p>Catalogs: ' +
+    ' exported artists have genre metadata. Audio features use exact track IDs. Missing values leave gaps. Variance is the population variance across measured plays. Pitch class, major/minor mode and time signature show distributions over measured plays. Time signature gives the number of beats per bar. Track duration uses minutes and variance uses minutes squared.</p><p>Catalogs: ' +
     (d.sources || [])
       .filter((s) => /^https:\/\//.test(s.url))
       .map(

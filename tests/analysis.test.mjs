@@ -4,6 +4,7 @@ import {
   indexArchive,
   topSeries,
   moments,
+  rankedCategories,
   timeline,
   mapIndex,
   neighbors,
@@ -209,7 +210,7 @@ test('silent periods have empty composition and finite coordinates on either per
   }
 })
 
-test('genre presets skip missing, descriptor and broad buckets before taking N', () => {
+test('genre presets include broad genres and skip missing or unclassified tags before taking N', () => {
   const tags = [
     ['jazz', 'Jazz', 'Jazz (broadly)', 'Jazz (broadly)'],
     ['hard bop', 'Jazz', 'Bebop', 'Hard bop'],
@@ -232,7 +233,7 @@ test('genre presets skip missing, descriptor and broad buckets before taking N',
       '2',
       2,
     ),
-    ['Fusion', 'Bebop'],
+    ['Jazz (broadly)', 'Fusion'],
   )
   assert.deepEqual(
     topSeries(
@@ -241,7 +242,7 @@ test('genre presets skip missing, descriptor and broad buckets before taking N',
       '3',
       5,
     ),
-    ['Hard bop'],
+    ['Jazz (broadly)', 'Fusion', 'Hard bop'],
   )
   assert.deepEqual(topSeries(['Unknown', 'Unclassified'], index, '1', 5), [])
   for (const group of ['artist', 'album'])
@@ -267,4 +268,56 @@ test('labels fit across their full width or point out of the plot', async () => 
   ])
   assert.equal(wrapped.height, 36)
   assert.ok(wrapped.y + wrapped.height / 2 < bounds.top)
+})
+
+test('duration is converted before statistics and lower displayed bounds respect zero', () => {
+  const d = {
+    ...data,
+    featureNames: ['duration_ms'],
+    features: [[60000], [1260000]],
+  }
+  for (const stat of ['mean', 'variance', 'median']) {
+    const v = timeline(d, idx, {
+      ...opts,
+      by: 'f:0',
+      stat,
+    }).points[0].values.get('feature')
+    // Four 1-minute observations and one 21-minute observation.
+    assert.equal(v.variance, 64)
+    assert.equal(v.y, stat === 'median' ? 1 : 5)
+    assert.equal(v.lo, stat === 'median' ? 1 : 0)
+    assert.equal(v.hi, stat === 'median' ? 1 : stat === 'mean' ? 13 : 69)
+  }
+})
+test('categorical features count measured plays, including zero-coded C and Minor', () => {
+  for (const [name, rawA, rawB, a, b, invalid] of [
+    ['key', 0, 11, 'C', 'B', -1],
+    ['mode', 0, 1, 'Minor', 'Major', 2],
+    ['time_signature', 3, 4, '3 beats/bar', '4 beats/bar', 0],
+  ]) {
+    const d = {
+      ...data,
+      featureNames: [name],
+      features: [[rawA], [rawB], [invalid]],
+      tracks: [...data.tracks, [0, 0, 2, [], 3], [0, 0, null, [], 4]],
+      records: [...data.records, [2, 3, 1000, 1], [2, 4, 1000, 1]],
+    }
+    assert.deepEqual(rankedCategories(d, 0), [a, b])
+    for (const mode of ['bins', 'rolling']) {
+      const r = timeline(d, indexArchive(d), {
+        ...opts,
+        mode,
+        by: 'f:0',
+        selected: new Set([a, b]),
+        stat: 'median',
+        scale: 'all',
+      })
+      const p = r.points.at(-1)
+      assert.equal(r.matched, 5)
+      assert.equal(r.total, 7)
+      assert.equal(p.values.get(a).y, 80)
+      assert.equal(p.values.get(b).y, 20)
+      assert.equal(p.values.has('feature'), false)
+    }
+  }
 })

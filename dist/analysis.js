@@ -45,7 +45,6 @@ export function indexArchive(d) {
     'miscellaneous',
   ])
   for (const [, ...path] of d.tags) {
-    const ancestors = new Set()
     for (const [level, name] of path.entries()) {
       const base = name
         .trim()
@@ -55,8 +54,7 @@ export function indexArchive(d) {
         .replaceAll('’', "'")
         .replace(/\s+\(broadly\)$/, '')
       if (placeholders.has(base)) break
-      if (!ancestors.has(base)) eligibleGenres[level].add(name)
-      ancestors.add(base)
+      eligibleGenres[level].add(name)
     }
   }
   return { months, trackMinutes, artistMinutes, genreWeights, eligibleGenres }
@@ -109,9 +107,45 @@ export function moments(hist, stat) {
   const width = stat === 'variance' ? variance : Math.sqrt(variance)
   return { y: mean, lo: mean - width, hi: mean + width, variance, n }
 }
+const pitches = [
+  'C',
+  'C♯ / D♭',
+  'D',
+  'D♯ / E♭',
+  'E',
+  'F',
+  'F♯ / G♭',
+  'G',
+  'G♯ / A♭',
+  'A',
+  'A♯ / B♭',
+  'B',
+]
+export function isCategorical(name) {
+  return name === 'key' || name === 'mode' || name === 'time_signature'
+}
+export function categoryLabel(name, value) {
+  if (!Number.isInteger(value)) return null
+  if (name === 'key') return pitches[value] ?? null
+  if (name === 'mode') return ['Minor', 'Major'][value] ?? null
+  if (name === 'time_signature' && value > 0)
+    return value + (value === 1 ? ' beat/bar' : ' beats/bar')
+  return null
+}
+export function rankedCategories(d, fi) {
+  const counts = new Map()
+  for (const [, track, , plays] of d.records) {
+    const row = d.features[d.tracks[track][2]]
+    const category = categoryLabel(d.featureNames[fi], row?.[fi])
+    if (category !== null) add(counts, category, plays)
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([category]) => category)
+}
 export function timeline(d, idx, o) {
   const feature = o.by.startsWith('f:'),
-    fi = feature ? Number(o.by.slice(2)) : -1
+    fi = feature ? Number(o.by.slice(2)) : -1,
+    name = d.featureNames[fi],
+    categorical = feature && isCategorical(name)
   let matched = 0,
     total = 0
   const monthly = idx.months.slice(o.start, o.end + 1).map((rows) => {
@@ -122,9 +156,15 @@ export function timeline(d, idx, o) {
       if (feature) {
         const id = d.tracks[t][2],
           value = id === null ? null : d.features[id][fi]
-        if (value == null) continue
+        if (!Number.isFinite(value) || (name === 'duration_ms' && value < 0))
+          continue
+        if (categorical) {
+          const category = categoryLabel(name, value)
+          if (category === null) continue
+          volume += n
+          if (o.selected.has(category)) add(bucket, category, n)
+        } else add(bucket, name === 'duration_ms' ? value / 60000 : value, n)
         matched += n
-        add(bucket, value, n)
       } else {
         const amount =
           o.metric === 'minutes'
@@ -153,8 +193,11 @@ export function timeline(d, idx, o) {
     }
     const values = new Map()
     const point = { first: o.start + first, last: o.start + last, values }
-    if (feature) values.set('feature', moments(agg, o.stat))
-    else {
+    if (feature && !categorical) {
+      const stat = moments(agg, o.stat)
+      if (stat && name === 'duration_ms') stat.lo = Math.max(0, stat.lo)
+      values.set('feature', stat)
+    } else {
       const divisor = bins ? 1 : last - first + 1
       point.volume = volume / divisor
       point.selectedVolume = sum([...agg.values()]) / divisor
