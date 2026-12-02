@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   indexArchive,
+  topSeries,
   moments,
   timeline,
   mapIndex,
@@ -203,4 +204,43 @@ test('silent periods have empty composition and finite coordinates on either per
       [...point.values.values()].every((v) => v.y === 0 && v.amount === 0),
     )
   }
+})
+
+test('genre presets skip missing, descriptor and broad buckets before taking N', () => {
+  const tags = [
+    ['jazz', 'Jazz', 'Jazz (broadly)', 'Jazz (broadly)'],
+    ['hard bop', 'Jazz', 'Bebop', 'Hard bop'],
+    ['jazz fusion', 'Jazz', 'Fusion', 'Fusion'],
+    ['mood', 'Unclassified', 'Mood or listening context', 'Atmosphere'],
+  ]
+  const index = indexArchive({ ...data, tags })
+  const ranked = ['Unknown', 'Unclassified', 'Jazz']
+  assert.deepEqual(topSeries(ranked, index, '1', 5), ['Jazz'])
+  assert.deepEqual(
+    topSeries(
+      [
+        'Jazz (broadly)',
+        'Mood or listening context',
+        'No catalog genre',
+        'Fusion',
+        'Bebop',
+      ],
+      index,
+      '2',
+      2,
+    ),
+    ['Fusion', 'Bebop'],
+  )
+  assert.deepEqual(
+    topSeries(
+      ['Atmosphere', 'Jazz (broadly)', 'Fusion', 'Hard bop'],
+      index,
+      '3',
+      5,
+    ),
+    ['Hard bop'],
+  )
+  assert.deepEqual(topSeries(['Unknown', 'Unclassified'], index, '1', 5), [])
+  for (const group of ['artist', 'album'])
+    assert.deepEqual(topSeries(ranked, index, group, 2), ranked.slice(0, 2))
 })

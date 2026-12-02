@@ -9,7 +9,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-VERSION = "1.0"
+VERSION = "1.2"
 # More specific phrases take precedence. Earlier entries break ties.
 # Word boundaries keep short names such as "rap" from matching "trap".
 RULE_TEXT = """
@@ -205,6 +205,10 @@ def classify(tag):
                 best = rank, coarse, fine, phrase
     if best:
         _, coarse, fine, phrase = best
+        if normalize(label) in {normalize(coarse), normalize(fine)}:
+            label += " (broadly)"
+        if normalize(fine) == normalize(coarse):
+            fine += " (broadly)"
         return {"coarse": coarse, "fine": fine, "very_fine": label,
                 "method": "descriptive source tag" if coarse == "Unclassified" else "curated rule",
                 "matched_phrase": phrase}
@@ -229,6 +233,8 @@ def build(tags):
             "hierarchy": "Musical families, then styles, then normalized source tags. Regional distinctions survive in the style or source tag.",
             "mapping": "Each source tag has one path. Use the most specific curated phrase, breaking ties by rule order.",
             "unmapped": "Instrument, mood, geography and context labels alone do not identify a musical family. Retain them under Unclassified with their descriptor type. Retain unrecognized tags under Unclassified / Unresolved tag. Listening without tags is shown separately as Unknown.",
+            "labels": "A fine or very fine genre that repeats an ancestor’s name is labeled (broadly). Source tags keep their original spelling.",
+            "top_series": "Automatic selection skips missing, unclassified and generic tags. A narrower label that repeats an ancestor is generic at that level. All paths remain available in manual selection and totals.",
             "allocation": "Split each play equally among distinct genre paths before rolling up to fine or coarse levels.",
         },
         "mappings": {tag: classify(tag) for tag in sorted(set(tags), key=lambda tag: (normalize(tag), tag)) if tag.strip()},

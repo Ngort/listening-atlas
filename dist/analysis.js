@@ -31,7 +31,35 @@ export function indexArchive(d) {
       return [...weights]
     }),
   )
-  return { months, trackMinutes, artistMinutes, genreWeights }
+  // Presets use taxonomy paths. Descendants of unclassified buckets can have ordinary-looking names.
+  const eligibleGenres = [new Set(), new Set(), new Set()]
+  const placeholders = new Set([
+    'unclassified',
+    'unknown',
+    'no catalog genre',
+    'unresolved tag',
+    'generic',
+    'general',
+    'other',
+    'unspecified',
+    'miscellaneous',
+  ])
+  for (const [, ...path] of d.tags) {
+    const ancestors = new Set()
+    for (const [level, name] of path.entries()) {
+      const base = name
+        .trim()
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/\p{M}/gu, '')
+        .replaceAll('’', "'")
+        .replace(/\s+\(broadly\)$/, '')
+      if (placeholders.has(base)) break
+      if (!ancestors.has(base)) eligibleGenres[level].add(name)
+      ancestors.add(base)
+    }
+  }
+  return { months, trackMinutes, artistMinutes, genreWeights, eligibleGenres }
 }
 export function groups(d, idx, by, track) {
   const [artist, album] = d.tracks[track]
@@ -45,6 +73,12 @@ export function seriesRanks(d, idx, by) {
     for (const [name, w] of groups(d, idx, by, t)) add(ranks, name, minutes * w)
   })
   return [...ranks].sort((a, b) => b[1] - a[1]).map((r) => r[0])
+}
+export function topSeries(ranked, idx, by, count) {
+  const eligible = idx.eligibleGenres[Number(by) - 1]
+  return (
+    eligible ? ranked.filter((name) => eligible.has(name)) : ranked
+  ).slice(0, count)
 }
 function quantile(values, n, fraction) {
   const h = (n - 1) * fraction,

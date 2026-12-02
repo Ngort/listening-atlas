@@ -9,6 +9,7 @@ import { layoutOverview } from './overview.js'
 import {
   indexArchive,
   seriesRanks,
+  topSeries,
   timeline,
   mapIndex,
   neighbors,
@@ -95,10 +96,10 @@ function named(key) {
 function resetGroup() {
   if (!feature()) {
     rank = seriesRanks(d, idx, group())
-    selected = new Set(
-      rank.filter((k) => !['Unclassified', 'Unknown'].includes(k)).slice(0, 5),
-    )
-    if (!selected.size && rank.length) selected.add(rank[0])
+    $('presetNote').textContent = idx.eligibleGenres[Number(group()) - 1]
+      ? 'Ranked by archive minutes. Top picks skip unclassified and generic genres.'
+      : 'Ranked by listening minutes across the archive.'
+    selected = new Set(topSeries(rank, idx, group(), 5))
   }
   $('seriesSearch').value = ''
   $('picker').open = false
@@ -1067,7 +1068,7 @@ async function start() {
   $('seriesSearch').oninput = renderPicker
   for (const n of [5, 10]) {
     $('top' + n).onclick = () => {
-      selected = new Set(rank.slice(0, n))
+      selected = new Set(topSeries(rank, idx, group(), n))
       $('seriesSearch').value = ''
       renderTimeline()
     }
