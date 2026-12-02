@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#182b29" />
     <title>Listening Atlas</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=ebc4bb520909" />
   </head>
   <body>
     <header>
@@ -15,7 +15,7 @@
         >
         <nav aria-label="Explore archive">
           <a href="#timeline">Timeline</a><a href="#map">Artist map</a
-          ><a href="#genres">Genre index</a>
+          ><a href="#genres">Genre index</a><a href="#favorites">Favorites</a>
         </nav>
       </div>
     </header>
@@ -42,6 +42,7 @@
         <div><small>Albums heard</small><strong id="albumCount">—</strong></div>
       </section>
       <div id="status" role="status">Opening your archive…</div>
+      <p id="favoriteNotice" role="status" hidden></p>
       <section id="timeline" hidden>
         <div class="section-title">
           <div class="kicker">TIMELINE EXPLORER</div>
@@ -122,16 +123,23 @@
               <p id="chartExplain"></p>
             </div>
             <div class="plot-menu">
-              <fieldset id="timelineActions" class="plot-actions" aria-label="Timeline actions" disabled>
+              <fieldset
+                id="timelineActions"
+                class="plot-actions"
+                aria-label="Timeline actions"
+                disabled
+              >
                 <button type="button" id="timelineExport">Export SVG</button>
+                <button type="button" id="timelineSave">Save favorite</button>
               </fieldset>
-            <details id="dateDetails">
-              <summary>Date range</summary>
-              <div class="datebox">
-                <label>From<input id="from" type="month" /></label
-                ><label>Through<input id="to" type="month" /></label>
-              </div>
-            </details></div>
+              <details id="dateDetails">
+                <summary>Date range</summary>
+                <div class="datebox">
+                  <label>From<input id="from" type="month" /></label
+                  ><label>Through<input id="to" type="month" /></label>
+                </div>
+              </details>
+            </div>
           </div>
           <div class="chartscroll">
             <div
@@ -207,10 +215,18 @@
           <div class="mapbody">
             <div>
               <div class="kicker" id="mapKicker"></div>
-              <div class="map-heading"><h3 id="mapTitle"></h3>
-              <fieldset id="mapActions" class="plot-actions" aria-label="Map actions" disabled>
-                <button type="button" id="mapExport">Export SVG</button>
-              </fieldset></div>
+              <div class="map-heading">
+                <h3 id="mapTitle"></h3>
+                <fieldset
+                  id="mapActions"
+                  class="plot-actions"
+                  aria-label="Map actions"
+                  disabled
+                >
+                  <button type="button" id="mapExport">Export SVG</button>
+                  <button type="button" id="mapSave">Save favorite</button>
+                </fieldset>
+              </div>
               <p class="origin" id="mapOrigin" hidden></p>
               <div id="network"></div>
             </div>
@@ -261,6 +277,26 @@
           </div>
         </div>
       </section>
+      <section id="favorites" hidden>
+        <div class="panel favorite-list" id="favoriteList"></div>
+      </section>
+      <dialog id="favoriteDialog" aria-labelledby="favoriteDialogTitle">
+        <form id="favoriteForm">
+          <h3 id="favoriteDialogTitle">Save favorite</h3>
+          <label
+            >Preset name<input
+              id="favoriteName"
+              maxlength="120"
+              required
+              autofocus
+          /></label>
+          <p id="saveError" role="alert"></p>
+          <div class="favorite-controls">
+            <button type="button" id="cancelFavorite">Cancel</button>
+            <button type="submit">Save</button>
+          </div>
+        </form>
+      </dialog>
       <details id="methods" hidden>
         <summary>Data sources &amp; calculation notes</summary>
         <div id="notes"></div>
@@ -271,6 +307,6 @@
         Listening Atlas <span>Personal music archive</span>
       </div>
     </footer>
-    <script type="module" src="app.js?v=e7c6aa026dae"></script>
+    <script type="module" src="app.js?v=f3070d521261"></script>
   </body>
 </html>

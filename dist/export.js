@@ -9,9 +9,10 @@ export function downloadPlot(svg, title, description) {
   const copiedMarks = copy.querySelectorAll('text, circle')
   originalMarks.forEach((mark, index) => {
     const style = window.getComputedStyle(mark)
-    const properties = mark.localName === 'text'
-      ? ['font-family', 'font-weight', 'font-size']
-      : ['stroke', 'stroke-width']
+    const properties =
+      mark.localName === 'text'
+        ? ['font-family', 'font-weight', 'font-size']
+        : ['stroke', 'stroke-width']
     for (const property of properties) {
       const value = style.getPropertyValue(property)
       if (value) copiedMarks[index].setAttribute(property, value)
@@ -28,10 +29,18 @@ export function downloadPlot(svg, title, description) {
   background.setAttribute('fill', 'white')
   copy.prepend(heading, desc, background)
   const xml = new XMLSerializer().serializeToString(copy)
-  const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }))
+  const url = URL.createObjectURL(
+    new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }),
+  )
   const link = document.createElement('a')
   link.href = url
-  link.download = 'listening-atlas-' + title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() + '.svg'
+  link.download =
+    'listening-atlas-' +
+    title
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-|-$/g, '')
+      .toLowerCase() +
+    '.svg'
   document.body.append(link)
   try {
     link.click()

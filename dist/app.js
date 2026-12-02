@@ -1,3 +1,4 @@
+import { configureFavorites, showFavorites, notice } from './favorites.js'
 import { downloadPlot } from './export.js'
 import {
   stackLayers,
@@ -177,7 +178,7 @@ function rankedInBranch() {
     )
   })
 }
-function resetGroup() {
+function resetGroup(redraw = true) {
   updateChartMenu(feature() ? 'series' : 'area')
   if (category()) {
     $('categoryScale').value = 'all'
@@ -195,7 +196,7 @@ function resetGroup() {
   setGeographicParents()
   $('seriesSearch').value = ''
   $('picker').open = false
-  renderTimeline()
+  if (redraw) renderTimeline()
 }
 function renderPicker() {
   const q = $('seriesSearch').value.trim().toLowerCase()
@@ -1126,8 +1127,112 @@ function renderTags() {
     )
     .join('')
 }
+const timelineFields = [
+  'mode',
+  'window',
+  'metric',
+  'threshold',
+  'stat',
+  'scale',
+  'categoryScale',
+  'display',
+  'from',
+  'to',
+  'geoParent',
+]
+const mapFields = ['mapView', 'basis', 'neighbors']
+function stableSeries(key) {
+  if (group() === 'artist') return d.artists[Number(key)][0]
+  if (group() === 'album') {
+    const [title, artist] = d.albums[Number(key)]
+    return JSON.stringify([title, d.artists[artist][0]])
+  }
+  return key
+}
+function capturePlot(page) {
+  const fields = page === 'map' ? mapFields : timelineFields
+  const settings = Object.fromEntries(fields.map((id) => [id, $(id).value]))
+  if (page === 'map')
+    return {
+      page,
+      settings,
+      artist: d.artists[artistId][0],
+      summary:
+        $('mapTitle').textContent + ' · ' + $('basis').selectedOptions[0].text,
+    }
+  return {
+    page,
+    settings,
+    by: group(),
+    feature: featureName(),
+    series: feature() ? [] : [...selected].map(stableSeries),
+    period: iso(lastChart.points[lastChart.index].last),
+    summary:
+      $('group').selectedOptions[0].text +
+      ' · ' +
+      $('window').selectedOptions[0].text +
+      ' · ' +
+      $('from').value +
+      ' – ' +
+      $('to').value,
+  }
+}
+function applyField(id, value) {
+  const el = $(id)
+  if (
+    el.tagName === 'SELECT' &&
+    ![...el.options].some((o) => o.value === value)
+  )
+    return
+  if (el.type === 'month')
+    value = value < el.min ? el.min : value > el.max ? el.max : value
+  el.value = value
+}
+function openFavorite(preset) {
+  const { page, settings } = preset
+  if (page === 'map') {
+    const center = d.artists.findIndex(([name]) => name === preset.artist)
+    if (settings.mapView === 'artist' && center < 0) {
+      notice('The saved artist is missing from this archive.')
+      return
+    }
+    for (const id of mapFields) applyField(id, settings[id])
+    if (center >= 0) artistId = center
+  } else {
+    const by = preset.feature
+      ? 'f:' + d.featureNames.indexOf(preset.feature)
+      : preset.by
+    if (![...$('group').options].some((o) => o.value === by)) {
+      notice('The saved grouping is missing from this archive.')
+      return
+    }
+    $('group').value = by
+    applyField('mode', settings.mode)
+    resetGroup(false)
+    for (const id of timelineFields) applyField(id, settings[id])
+    updateChartMenu(settings.display)
+    if (!feature()) {
+      const current = new Map(rank.map((key) => [stableSeries(key), key]))
+      selected = new Set(
+        preset.series
+          .filter((key) => current.has(key))
+          .map((key) => current.get(key)),
+      )
+    }
+  }
+  location.hash = page
+  route()
+  if (page === 'timeline') {
+    renderTimeline()
+    const point = lastChart?.points.findIndex(
+      (p) => p.last === monthNum(preset.period),
+    )
+    if (point >= 0) selectPoint(point)
+  }
+}
 function route() {
-  const page = ['map', 'genres'].includes(location.hash.slice(1))
+  notice('')
+  const page = ['map', 'genres', 'favorites'].includes(location.hash.slice(1))
     ? location.hash.slice(1)
     : 'timeline'
   const pages = {
@@ -1136,6 +1241,10 @@ function route() {
       'Trace the artists, genres and sounds that shaped your listening.',
     ],
     map: ['Artist map', 'Explore how the artists in your archive connect.'],
+    favorites: [
+      'Favorites',
+      'Your saved plot presets are stored in this browser.',
+    ],
     genres: [
       'Genre index',
       'Explore the three-level classification behind your listening history.',
@@ -1150,6 +1259,7 @@ function route() {
   $('intro').textContent = pages[page][1]
   if (page === 'map') renderMap()
   if (page === 'genres') renderTags()
+  if (page === 'favorites') showFavorites(openFavorite)
 }
 async function start() {
   const response = await fetch('archive.json.gz', { cache: 'no-cache' })
@@ -1215,14 +1325,28 @@ async function start() {
     })
     observer.observe($('chart'))
   }
-  $('timelineExport').onclick = () => downloadPlot(
-    $('chart').querySelector('svg'), $('chartTitle').textContent,
-    [$('group').selectedOptions[0].text, $('chartExplain').textContent, $('from').value, $('to').value,
-      ...(feature() ? [] : [...selected].map(named))].join(' · ')
-  )
-  $('mapExport').onclick = () => downloadPlot(
-    $('network').querySelector('svg'), $('mapTitle').textContent, $('mapKicker').textContent
-  )
+  configureFavorites(capturePlot)
+  window.addEventListener('storage', () => {
+    if (location.hash === '#favorites') showFavorites(openFavorite)
+  })
+  $('timelineExport').onclick = () =>
+    downloadPlot(
+      $('chart').querySelector('svg'),
+      $('chartTitle').textContent,
+      [
+        $('group').selectedOptions[0].text,
+        $('chartExplain').textContent,
+        $('from').value,
+        $('to').value,
+        ...(feature() ? [] : [...selected].map(named)),
+      ].join(' · '),
+    )
+  $('mapExport').onclick = () =>
+    downloadPlot(
+      $('network').querySelector('svg'),
+      $('mapTitle').textContent,
+      $('mapKicker').textContent,
+    )
   $('group').onchange = resetGroup
   $('mode').onchange = () => {
     updateChartMenu()
