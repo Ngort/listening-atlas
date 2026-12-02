@@ -119,8 +119,22 @@ function named(key) {
   if (feature()) return label(d.featureNames[Number(group().slice(2))])
   return key
 }
+function updateChartMenu(preferred = $('display').value) {
+  const numeric = feature()
+  const choices = [['series', 'Line plot']]
+  if (!numeric) choices.push(['area', 'Stacked area plot'])
+  if ($('mode').value === 'bins')
+    choices.push(['bars', numeric ? 'Bar plot' : 'Stacked bar plot'])
+  const menu = $('display')
+  options(menu, choices)
+  menu.value = choices.some(([value]) => value === preferred)
+    ? preferred
+    : 'series'
+  menu.disabled = choices.length === 1
+}
+
 function resetGroup() {
-  $('display').value = feature() ? 'series' : 'area'
+  updateChartMenu(feature() ? 'series' : 'area')
   if (category()) {
     $('categoryScale').value = 'all'
     rank = rankedCategories(d, Number(group().slice(2)))
@@ -165,13 +179,7 @@ function renderTimeline() {
   const f = feature(),
     bins = $('mode').value === 'bins',
     stat = $('stat').value
-  $('areaOption').hidden = f
-  $('areaOption').disabled = f
-  if (f && $('display').value === 'area') $('display').value = 'series'
-  $('barOption').textContent = f ? 'Bar plot' : 'Stacked bar plot'
-  $('barOption').hidden = !bins
-  $('barOption').disabled = !bins
-  if (!bins && $('display').value === 'bars') $('display').value = 'series'
+  if (!$('display').value) $('display').value = 'series'
   const cat = category()
   $('scaleLabel').hidden = f || cat
   $('categoryScaleLabel').hidden = !cat
@@ -1093,9 +1101,12 @@ async function start() {
     observer.observe($('chart'))
   }
   $('group').onchange = resetGroup
+  $('mode').onchange = () => {
+    updateChartMenu()
+    renderTimeline()
+  }
   for (const id of [
     'metric',
-    'mode',
     'stat',
     'window',
     'from',
