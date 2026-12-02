@@ -1,4 +1,10 @@
-import { stackLayers, bandGeometry, bandPolygon, labelBands } from './area.js'
+import {
+  stackLayers,
+  bandGeometry,
+  bandPolygon,
+  labelBands,
+  labelInk,
+} from './area.js'
 import { layoutOverview } from './overview.js'
 import {
   indexArchive,
@@ -128,6 +134,7 @@ function renderTimeline() {
   $('barOption').hidden = !bins
   $('barOption').disabled = !bins
   if (!bins && $('display').value === 'bars') $('display').value = 'series'
+  $('scaleLabel').hidden = f
   $('metricLabel').hidden = f
   $('statLabel').hidden = !f
   $('seriesTools').hidden = f
@@ -162,6 +169,7 @@ function renderTimeline() {
   }
   const res = timeline(d, idx, {
     by: group(),
+    scale: $('scale').value,
     start,
     end,
     metric: $('metric').value,
@@ -176,7 +184,13 @@ function renderTimeline() {
     : $('metric').value === 'minutes'
       ? 'Minutes listened'
       : 'Streams above ' + format(cutoff, 2) + ' seconds'
-  $('chartTitle').textContent = title
+  const scale = $('scale').value
+  $('chartTitle').textContent =
+    f || scale === 'raw'
+      ? title
+      : title +
+        ' · ' +
+        (scale === 'all' ? '% of all listening' : '% of selected series')
   $('chartExplain').textContent = f
     ? stat === 'median'
       ? 'Median with a 25th–75th percentile band.'
@@ -188,6 +202,12 @@ function renderTimeline() {
       : 'Average per calendar month in each trailing window.'
   if (!f && $('display').value !== 'series')
     $('chartExplain').textContent += ' The stack totals the selected series.'
+  if (!f && scale === 'all')
+    $('chartExplain').textContent +=
+      ' Each share uses all matching listening in the period.'
+  if (!f && scale === 'selected')
+    $('chartExplain').textContent +=
+      ' Selected series sum to 100% in each period with listening.'
   const keys = f ? ['feature'] : [...selected]
   drawChart(res.points, keys, f)
   $('coverage').textContent = f
@@ -255,6 +275,8 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
     high = Math.max(0, ...all.map((v) => v.hi ?? v.y))
   const layers = !f && (area || bars) ? stackLayers(points, keys) : []
   if (layers.length) high = Math.max(0, ...layers.at(-1).map((p) => p.upper))
+  const percentage = !f && $('scale').value !== 'raw'
+  if (percentage) high = 100
   if (high === low) high = low + 1
   const x = (i) =>
       binned
@@ -283,6 +305,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
       (y(n) + 5) +
       '" text-anchor="end" font-size="14" fill="#53675e">' +
       fmt(n) +
+      (percentage ? '%' : '') +
       '</text>'
   }
   const tickCount = Math.min(
@@ -480,13 +503,13 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
     svg +
     '</svg>'
   if (area)
-    labelBands($('chart').firstElementChild, bands, keys.map(named), {
+    labelBands($('chart').firstElementChild, bands, keys.map(named), colors, {
       left: L,
       right: L + pw,
       top: T,
       bottom: H - B,
     })
-  lastChart = { points, keys, f, x, width: W, index: activeIndex }
+  lastChart = { points, keys, f, x, width: W, low, high, index: null }
   const inspect = (e) => {
     const rect = $('chart').firstElementChild.getBoundingClientRect()
     const fraction = (((e.clientX - rect.left) / rect.width) * W - L) / pw
@@ -504,35 +527,129 @@ function selectPoint(i) {
   if (!lastChart) return
   const { points, keys, x } = lastChart
   i = Math.max(0, Math.min(points.length - 1, i))
+  if (lastChart.index === i) return
   lastChart.index = i
   const p = points[i],
     cursor = $('cursor')
   cursor.setAttribute('x1', x(i))
   cursor.setAttribute('x2', x(i))
-  const detail = keys.map((k) => {
-    const v = p.values.get(k)
-    if (!v) return named(k) + ' · no measurements'
-    if (feature())
-      return (
-        named(k) +
-        ' ' +
-        format(v.y, 3) +
-        ' · band ' +
-        format(v.lo, 3) +
-        ' to ' +
-        format(v.hi, 3) +
-        ' · variance ' +
-        format(v.variance, 4) +
-        ' · ' +
-        format(v.n) +
-        ' plays'
+  const period =
+    p.first === p.last ? date(p.last) : date(p.first) + ' – ' + date(p.last)
+  const title = '<strong>' + esc(period) + '</strong>'
+  const rail = (inside, description) =>
+    '<div class="slice-bar" role="img" aria-label="' +
+    esc(description) +
+    '">' +
+    inside +
+    '</div>'
+  if (lastChart.f) {
+    const v = p.values.get('feature')
+    if (!v) {
+      $('readout').innerHTML = title + ' · No measured plays'
+      return
+    }
+    const { low, high } = lastChart
+    const pct = (n) =>
+      Math.max(0, Math.min(100, ((n - low) / (high - low)) * 100))
+    const detail =
+      named('feature') +
+      ' ' +
+      format(v.y, 3) +
+      ' · band ' +
+      format(v.lo, 3) +
+      ' to ' +
+      format(v.hi, 3) +
+      ' · variance ' +
+      format(v.variance, 4) +
+      ' · ' +
+      format(v.n) +
+      ' plays'
+    const interval =
+      '<span class="slice-interval" style="left:' +
+      pct(v.lo) +
+      '%;width:' +
+      (pct(v.hi) - pct(v.lo)) +
+      '%"></span><span class="slice-marker" style="left:' +
+      pct(v.y) +
+      '%"></span>'
+    $('readout').innerHTML =
+      title +
+      ' · ' +
+      esc(detail) +
+      rail(interval, detail) +
+      '<div class="slice-axis"><span>' +
+      format(low, 2) +
+      '</span><span>' +
+      format(high, 2) +
+      '</span></div>'
+    return
+  }
+  const onlySelected = $('scale').value === 'selected'
+  const denominator = onlySelected ? p.selectedVolume : p.volume
+  const entries = keys.map((k, index) => ({
+    name: named(k),
+    amount: p.values.get(k).amount,
+    color: colors[index],
+  }))
+  const remainder = p.volume - p.selectedVolume
+  if (!onlySelected && remainder > Math.max(p.volume * 1e-12, 0))
+    entries.push({
+      name: 'Other listening',
+      amount: remainder,
+      color: '#c5c9cb',
+    })
+  const unit = $('metric').value === 'minutes' ? 'min' : 'streams'
+  const description = onlySelected
+    ? 'Share of selected series'
+    : 'Share of all listening'
+  const heading =
+    title +
+    ' · ' +
+    description +
+    ' · ' +
+    format(denominator, 1) +
+    ' ' +
+    unit +
+    ($('mode').value === 'rolling' ? ' per month' : '')
+  if (!denominator) {
+    $('readout').innerHTML =
+      heading + rail('', 'No qualifying listening in this period')
+    return
+  }
+  const bar = [],
+    details = []
+  for (const { name, amount, color } of entries) {
+    const share = (amount / denominator) * 100,
+      percent = format(share, 1) + '%'
+    const info = name + ' · ' + format(amount, 1) + ' ' + unit + ' · ' + percent
+    if (share > 0)
+      bar.push(
+        '<span class="slice-segment" style="width:' +
+          share +
+          '%;background:' +
+          color +
+          ';color:' +
+          labelInk(color) +
+          '" title="' +
+          esc(info) +
+          '">' +
+          (share >= 12 ? percent : '') +
+          '</span>',
       )
-    return named(k) + ' ' + format(v.y, 1)
-  })
-  $('readout').textContent =
-    (p.first === p.last ? date(p.last) : date(p.first) + ' – ' + date(p.last)) +
-    '  |  ' +
-    detail.join('   ·   ')
+    details.push(
+      '<span class="slice-item"><i style="background:' +
+        color +
+        '"></i>' +
+        esc(info) +
+        '</span>',
+    )
+  }
+  $('readout').innerHTML =
+    heading +
+    rail(bar.join(''), description + ' for ' + period) +
+    '<div class="slice-details">' +
+    details.join('') +
+    '</div>'
 }
 const overviewCache = new Map()
 function renderOverview(basis) {
@@ -942,6 +1059,7 @@ async function start() {
     'from',
     'to',
     'display',
+    'scale',
   ])
     $(id).onchange = renderTimeline
   $('threshold').oninput = renderTimeline

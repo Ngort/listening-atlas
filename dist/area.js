@@ -145,7 +145,19 @@ function node(tag, attrs, parent) {
   parent.append(el)
   return el
 }
-export function labelBands(svg, bands, names, bounds) {
+// Choose the higher-contrast text color using WCAG relative luminance.
+export function labelInk(color) {
+  const rgb = color
+    .slice(1)
+    .match(/../g)
+    .map((pair) => parseInt(pair, 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+  return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+    ? '#000'
+    : '#fff'
+}
+export function labelBands(svg, bands, names, colors, bounds) {
   const group = node('g', { class: 'area-labels' }, svg)
   const ruler = node('text', { visibility: 'hidden' }, group)
   function measure(text) {
@@ -163,7 +175,7 @@ export function labelBands(svg, bands, names, bounds) {
   const widths = labels.map((text) => Math.ceil(measure(text)) + 10)
   ruler.remove()
   const positions = placeLabels(bands, widths, bounds)
-  for (const { anchor, x, y, width } of positions) {
+  for (const { i, anchor, x, y, width } of positions) {
     if (!anchor) continue
     const ax = anchor.x,
       ay = anchor.y
@@ -174,14 +186,14 @@ export function labelBands(svg, bands, names, bounds) {
         y1: ay,
         x2: clamp(ax, x - width / 2, x + width / 2),
         y2: clamp(ay, y - labelHeight / 2, y + labelHeight / 2),
-        stroke: '#22322c',
+        stroke: colors[i],
         'stroke-width': 1.3,
       },
       group,
     )
     node(
       'circle',
-      { cx: ax, cy: ay, r: 2.5, fill: '#172720', stroke: 'white' },
+      { cx: ax, cy: ay, r: 2.5, fill: colors[i], stroke: 'white' },
       group,
     )
   }
@@ -196,12 +208,15 @@ export function labelBands(svg, bands, names, bounds) {
         width,
         height: labelHeight,
         rx: 4,
+        fill: colors[i],
+        stroke: '#fff',
+        'stroke-width': 1,
       },
       label,
     )
     node(
       'text',
-      { x, y: y + 4.5, 'text-anchor': 'middle' },
+      { x, y: y + 4.5, 'text-anchor': 'middle', fill: labelInk(colors[i]) },
       label,
     ).textContent = labels[i]
   }

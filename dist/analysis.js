@@ -82,6 +82,7 @@ export function timeline(d, idx, o) {
     total = 0
   const monthly = idx.months.slice(o.start, o.end + 1).map((rows) => {
     const bucket = new Map()
+    let volume = 0
     for (const [, t, ms, n] of rows) {
       total += n
       if (feature) {
@@ -97,12 +98,13 @@ export function timeline(d, idx, o) {
             : ms > o.threshold * 1000
               ? n
               : 0
+        volume += amount
         for (const [key, w] of groups(d, idx, o.by, t)) {
           if (o.selected.has(key)) add(bucket, key, w * amount)
         }
       }
     }
-    return bucket
+    return { bucket, volume }
   })
   const bins = o.mode === 'bins',
     points = []
@@ -110,15 +112,33 @@ export function timeline(d, idx, o) {
     const first = bins ? i : Math.max(0, i - o.width + 1)
     const last = bins ? Math.min(i + o.width, monthly.length) - 1 : i
     const agg = new Map()
+    let volume = 0
     for (let j = first; j <= last; j++) {
-      for (const [k, v] of monthly[j]) add(agg, k, v)
+      volume += monthly[j].volume
+      for (const [k, v] of monthly[j].bucket) add(agg, k, v)
     }
     const values = new Map()
+    const point = { first: o.start + first, last: o.start + last, values }
     if (feature) values.set('feature', moments(agg, o.stat))
-    else
-      for (const k of o.selected)
-        values.set(k, { y: (agg.get(k) || 0) / (bins ? 1 : last - first + 1) })
-    points.push({ first: o.start + first, last: o.start + last, values })
+    else {
+      const divisor = bins ? 1 : last - first + 1
+      point.volume = volume / divisor
+      point.selectedVolume = sum([...agg.values()]) / divisor
+      const base =
+        o.scale === 'all'
+          ? point.volume
+          : o.scale === 'selected'
+            ? point.selectedVolume
+            : null
+      for (const k of o.selected) {
+        const amount = (agg.get(k) || 0) / divisor
+        values.set(k, {
+          amount,
+          y: base === null ? amount : base > 0 ? (100 * amount) / base : 0,
+        })
+      }
+    }
+    points.push(point)
   }
   return { points, matched, total }
 }

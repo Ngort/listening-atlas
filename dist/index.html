@@ -90,6 +90,13 @@
                 <option id="barOption" value="bars">Stacked bar plot</option>
               </select></label
             >
+            <label id="scaleLabel"
+              >Scale<select id="scale">
+                <option value="raw" selected>No rescale</option>
+                <option value="all">100% of all listening</option>
+                <option value="selected">100% of selected series</option>
+              </select></label
+            >
             <label id="thresholdLabel" hidden
               >Threshold (seconds)<input
                 id="threshold"
