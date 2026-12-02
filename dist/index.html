@@ -83,6 +83,12 @@
               </select></label
             >
             <label>Window<select id="window"></select></label>
+            <label id="displayLabel"
+              >Chart type<select id="display">
+                <option value="series">Individual series</option>
+                <option value="area">Stacked area</option>
+              </select></label
+            >
             <label id="thresholdLabel" hidden
               >Threshold (seconds)<input
                 id="threshold"
@@ -117,6 +123,11 @@
             <div id="legend" class="legend"></div>
             <details id="picker">
               <summary>Choose series</summary>
+              <div class="presets" aria-label="Select top series">
+                <button type="button" id="top5">Top 5</button>
+                <button type="button" id="top10">Top 10</button>
+              </div>
+              <small>Ranked by listening minutes across the archive.</small>
               <label
                 >Find a series<input
                   type="search"

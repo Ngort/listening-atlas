@@ -1,3 +1,4 @@
+import { stackLayers, bandGeometry, bandPolygon, labelBands } from './area.js'
 import { layoutOverview } from './overview.js'
 import {
   indexArchive,
@@ -8,17 +9,30 @@ import {
   sum,
 } from './analysis.js'
 const $ = (id) => document.getElementById(id)
+// Okabe–Ito hues with neutral and deep-purple extensions for ten series.
 const colors = [
-  '#226644',
-  '#b45631',
-  '#596abb',
-  '#a33967',
-  '#477e86',
-  '#94751c',
-  '#633a86',
-  '#3775aa',
-  '#7c604e',
-  '#305839',
+  '#0072B2',
+  '#D55E00',
+  '#009E73',
+  '#CC79A7',
+  '#E69F00',
+  '#56B4E9',
+  '#5C4383',
+  '#222222',
+  '#897523',
+  '#737373',
+]
+const dashes = [
+  '',
+  '9 3',
+  '3 3',
+  '8 3 2 3',
+  '13 4',
+  '5 2',
+  '2 2',
+  '10 3 3 3',
+  '6 3 2 3',
+  '12 3 2 3 2 3',
 ]
 const esc = (s) =>
   String(s).replace(
@@ -111,6 +125,7 @@ function renderTimeline() {
   const f = feature(),
     bins = $('mode').value === 'bins',
     stat = $('stat').value
+  $('displayLabel').hidden = f
   $('metricLabel').hidden = f
   $('statLabel').hidden = !f
   $('seriesTools').hidden = f
@@ -169,6 +184,8 @@ function renderTimeline() {
     : bins
       ? 'Totals in non-overlapping calendar bins.'
       : 'Average per calendar month in each trailing window.'
+  if (!f && $('display').value === 'area')
+    $('chartExplain').textContent += ' The stack totals the selected series.'
   const keys = f ? ['feature'] : [...selected]
   drawChart(res.points, keys, f)
   $('coverage').textContent = f
@@ -186,9 +203,11 @@ function renderTimeline() {
         b.title = 'Remove ' + named(k)
         b.setAttribute('aria-label', b.title)
         b.innerHTML =
-          '<i class="swatch" style="--swatch:' +
+          '<svg width="22" height="12" aria-hidden="true"><path d="M1 6h20" fill="none" stroke="' +
           colors[i] +
-          '"></i>' +
+          '" stroke-width="3.5" stroke-dasharray="' +
+          dashes[i] +
+          '"/></svg>' +
           esc(named(k)) +
           ' ×'
         b.onclick = () => {
@@ -201,10 +220,14 @@ function renderTimeline() {
     renderPicker()
   }
 }
-function drawChart(points, keys, f) {
-  const W = 1060,
-    H = 300,
-    L = 72,
+function drawChart(points, keys, f, activeIndex = points.length - 1) {
+  const area = !f && $('display').value === 'area'
+  const W = Math.max(
+      200,
+      Math.round($('chart').getBoundingClientRect().width) || 1060,
+    ),
+    H = area ? 360 : 300,
+    L = W < 500 ? 48 : 72,
     R = 20,
     T = 18,
     B = 40,
@@ -226,6 +249,8 @@ function drawChart(points, keys, f) {
   }
   let low = Math.min(0, ...all.map((v) => v.lo ?? v.y)),
     high = Math.max(0, ...all.map((v) => v.hi ?? v.y))
+  const layers = area ? stackLayers(points, keys) : []
+  if (layers.length) high = Math.max(0, ...layers.at(-1).map((p) => p.upper))
   if (high === low) high = low + 1
   const bars = !f && $('mode').value === 'bins'
   const x = (i) =>
@@ -257,13 +282,14 @@ function drawChart(points, keys, f) {
       fmt(n) +
       '</text>'
   }
+  const tickCount = Math.min(
+    points.length,
+    Math.max(2, Math.min(7, Math.floor(pw / 84))),
+  )
   const ticks = Array.from(
     new Set(
-      Array.from({ length: Math.min(7, points.length) }, (_, i) =>
-        Math.round(
-          (i * (points.length - 1)) /
-            Math.max(1, Math.min(7, points.length) - 1),
-        ),
+      Array.from({ length: tickCount }, (_, i) =>
+        Math.round((i * (points.length - 1)) / Math.max(1, tickCount - 1)),
       ),
     ),
   )
@@ -279,7 +305,22 @@ function drawChart(points, keys, f) {
       date(points[i].last) +
       '</text>'
   }
+  const bands = layers.map((layer) =>
+    bandGeometry(layer, x, y, L, L + pw, bars),
+  )
   keys.forEach((k, ki) => {
+    if (area) {
+      const band = bands[ki]
+      svg +=
+        '<polygon class="stack-area" points="' +
+        bandPolygon(band) +
+        '" fill="' +
+        colors[ki] +
+        '" stroke="#fff" stroke-width=".8"><title>' +
+        esc(named(k)) +
+        '</title></polygon>'
+      return
+    }
     if (bars) {
       const slot = pw / points.length,
         width = (slot * 0.84) / keys.length
@@ -316,10 +357,12 @@ function drawChart(points, keys, f) {
         svg +=
           '<polygon points="' +
           polygon.join(' ') +
-          '" fill="#68a875" opacity=".28"/>'
+          '" fill="#56B4E9" opacity=".28"/>'
       }
       svg +=
-        '<polyline fill="none" stroke="' +
+        '<polyline fill="none" stroke-dasharray="' +
+        dashes[ki] +
+        '" stroke="' +
         colors[ki] +
         '" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" points="' +
         line +
@@ -336,7 +379,7 @@ function drawChart(points, keys, f) {
             y(v.lo) +
             '" y2="' +
             y(v.hi) +
-            '" stroke="#85aa88" stroke-width="7"/>'
+            '" stroke="#56B4E9" stroke-width="7"/>'
         svg +=
           '<circle r="3.5" cx="' +
           x(i) +
@@ -371,7 +414,14 @@ function drawChart(points, keys, f) {
     '">' +
     svg +
     '</svg>'
-  lastChart = { points, keys, x, index: points.length - 1 }
+  if (area)
+    labelBands($('chart').firstElementChild, bands, keys.map(named), {
+      left: L,
+      right: L + pw,
+      top: T,
+      bottom: H - B,
+    })
+  lastChart = { points, keys, f, x, width: W, index: activeIndex }
   const inspect = (e) => {
     const rect = $('chart').firstElementChild.getBoundingClientRect()
     const fraction = (((e.clientX - rect.left) / rect.width) * W - L) / pw
@@ -383,7 +433,7 @@ function drawChart(points, keys, f) {
   }
   $('chart').onpointermove = inspect
   $('chart').onpointerdown = inspect
-  selectPoint(points.length - 1)
+  selectPoint(activeIndex)
 }
 function selectPoint(i) {
   if (!lastChart) return
@@ -808,11 +858,36 @@ async function start() {
     el.max = iso(idx.months.length - 1)
     el.value = key === 'from' ? el.min : el.max
   }
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver((entries) => {
+      const width = Math.round(entries[0].contentRect.width)
+      if (width > 0 && lastChart && width !== lastChart.width) {
+        const { points, keys, f, index } = lastChart
+        drawChart(points, keys, f, index)
+      }
+    })
+    observer.observe($('chart'))
+  }
   $('group').onchange = resetGroup
-  for (const id of ['metric', 'mode', 'stat', 'window', 'from', 'to'])
+  for (const id of [
+    'metric',
+    'mode',
+    'stat',
+    'window',
+    'from',
+    'to',
+    'display',
+  ])
     $(id).onchange = renderTimeline
   $('threshold').oninput = renderTimeline
   $('seriesSearch').oninput = renderPicker
+  for (const n of [5, 10]) {
+    $('top' + n).onclick = () => {
+      selected = new Set(rank.slice(0, n))
+      $('seriesSearch').value = ''
+      renderTimeline()
+    }
+  }
   $('chart').onkeydown = (e) => {
     if (lastChart && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault()

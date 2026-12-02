@@ -339,7 +339,7 @@ summary {
 #chart {
   position: relative;
   margin: 0 12px;
-  min-width: 520px;
+  min-width: 0;
 }
 svg text {
   font-family: var(--sans);
@@ -611,4 +611,32 @@ footer .shell {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.presets {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 3px;
+}
+.presets button {
+  background: #eef3e8;
+  border: 1px solid #aebcae;
+  border-radius: 6px;
+  padding: 4px 14px;
+  font-weight: 600;
+}
+#picker small {
+  color: var(--secondary);
+}
+.area-labels {
+  pointer-events: none;
+}
+.area-labels text {
+  font-size: 13px;
+  font-weight: 650;
+  fill: #172720;
+}
+.area-labels rect {
+  fill: white;
+  fill-opacity: 0.94;
 }
