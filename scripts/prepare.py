@@ -72,7 +72,9 @@ def build(history, enrichment, taxonomy, origins=None):
         for row in artist_rows:
             origin = origins["artists"].get(row[0])
             if origin:
-                row.append({**origin, **paths[origin["country"]]})
+                displayed = {key: origin[key] for key in ("country", "countryName", "place", "kind", "source", "method")
+                             if key in origin}
+                row.append({**displayed, **paths[origin["country"]]})
         sources.extend(origins.get("sources", []))
     return dict(start=start, records=records, artists=artist_rows, albums=list(albums), tracks=track_rows,
                 features=features, featureNames=FEATURES, tags=[[t, *[tag_table[t][k] for k in

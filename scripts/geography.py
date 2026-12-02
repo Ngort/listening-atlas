@@ -3,18 +3,13 @@ import json
 
 
 # Start from UN M49. The documented refinements keep all subdivisions disjoint.
-VERSION = "1.0"
+VERSION = "1.1"
 BASELINE = "https://unstats.un.org/unsd/methodology/m49/"
 HIERARCHY = {
     "Latin America and the Caribbean": {
-        "Mexico": "MX",
-        "Central America": "BZ CR SV GT HN NI PA",
         "Caribbean": "AI AG AW BS BB BQ VG KY CU CW DM DO GD GP HT JM MQ MS PR BL KN LC MF VC SX TT TC VI",
-        "Andean South America": "BO CO EC PE VE",
-        "Brazil": "BR",
-        "Southern Cone": "AR CL PY UY",
-        "Guianas": "GF GY SR",
-        "South Atlantic islands": "BV FK GS",
+        "Central America": "BZ CR SV GT HN MX NI PA",
+        "South America": "AR BO BV BR CL CO EC FK GF GY PY PE GS SR UY VE",
     },
     "Northern America": {
         "US and Canada": "US CA",
