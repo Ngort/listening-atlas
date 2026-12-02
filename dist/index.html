@@ -121,13 +121,17 @@
               <h3 id="chartTitle">Minutes listened</h3>
               <p id="chartExplain"></p>
             </div>
+            <div class="plot-menu">
+              <fieldset id="timelineActions" class="plot-actions" aria-label="Timeline actions" disabled>
+                <button type="button" id="timelineExport">Export SVG</button>
+              </fieldset>
             <details id="dateDetails">
               <summary>Date range</summary>
               <div class="datebox">
                 <label>From<input id="from" type="month" /></label
                 ><label>Through<input id="to" type="month" /></label>
               </div>
-            </details>
+            </details></div>
           </div>
           <div class="chartscroll">
             <div
@@ -203,7 +207,10 @@
           <div class="mapbody">
             <div>
               <div class="kicker" id="mapKicker"></div>
-              <h3 id="mapTitle"></h3>
+              <div class="map-heading"><h3 id="mapTitle"></h3>
+              <fieldset id="mapActions" class="plot-actions" aria-label="Map actions" disabled>
+                <button type="button" id="mapExport">Export SVG</button>
+              </fieldset></div>
               <p class="origin" id="mapOrigin" hidden></p>
               <div id="network"></div>
             </div>

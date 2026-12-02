@@ -1,3 +1,4 @@
+import { downloadPlot } from './export.js'
 import {
   stackLayers,
   bandGeometry,
@@ -220,6 +221,7 @@ function renderPicker() {
   if (!list.length) $('seriesList').textContent = 'No matching series.'
 }
 function renderTimeline() {
+  $('timelineActions').disabled = true
   const f = feature(),
     bins = $('mode').value === 'bins',
     stat = $('stat').value
@@ -605,6 +607,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
       top: T,
       bottom: H - B,
     })
+  $('timelineActions').disabled = false
   lastChart = { points, keys, f, x, width: W, low, high, index: null }
   const inspect = (e) => {
     if (!lastChart) return
@@ -946,6 +949,7 @@ function showOrigin(origin) {
   el.append(path)
 }
 function renderMap() {
+  $('mapActions').disabled = true
   mi ??= mapIndex(d, idx)
   const basis = $('basis').value,
     count = Number($('neighbors').value),
@@ -1072,6 +1076,7 @@ function renderMap() {
   bindMapNodes()
 }
 function bindMapNodes() {
+  $('mapActions').disabled = false
   $('network')
     .querySelectorAll('[data-artist]')
     .forEach((el) => {
@@ -1210,6 +1215,14 @@ async function start() {
     })
     observer.observe($('chart'))
   }
+  $('timelineExport').onclick = () => downloadPlot(
+    $('chart').querySelector('svg'), $('chartTitle').textContent,
+    [$('group').selectedOptions[0].text, $('chartExplain').textContent, $('from').value, $('to').value,
+      ...(feature() ? [] : [...selected].map(named))].join(' · ')
+  )
+  $('mapExport').onclick = () => downloadPlot(
+    $('network').querySelector('svg'), $('mapTitle').textContent, $('mapKicker').textContent
+  )
   $('group').onchange = resetGroup
   $('mode').onchange = () => {
     updateChartMenu()

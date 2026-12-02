@@ -707,3 +707,26 @@ footer .shell {
   display: block;
   margin-top: 0.3rem;
 }
+
+.plot-menu, .plot-actions, .map-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.plot-actions { border: 0; padding: 0; margin: 0; min-width: 0; }
+.plot-actions button, .favorite-controls button, dialog button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  padding: .35rem .7rem;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.plot-actions button:disabled { opacity: .5; cursor: default; }
+.map-heading { justify-content: space-between; }
+.plot-menu { justify-content: flex-end; }
+@media (max-width: 620px) {
+  .plothead { flex-wrap: wrap; }
+  .plot-menu { justify-content: flex-start; }
+}
