@@ -8,3 +8,5 @@
 !/dist/index.html
 !/dist/*.js
 !/dist/*.css
+!/tests/
+!/tests/analysis.test.mjs
