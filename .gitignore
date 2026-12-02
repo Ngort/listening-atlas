@@ -12,3 +12,4 @@
 !/tests/
 !/tests/analysis.test.mjs
 !/tests/test_geography.py
+!/tests/periods.test.mjs
