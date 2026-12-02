@@ -125,7 +125,9 @@ function renderTimeline() {
   const f = feature(),
     bins = $('mode').value === 'bins',
     stat = $('stat').value
-  $('displayLabel').hidden = f
+  $('barOption').hidden = !bins
+  $('barOption').disabled = !bins
+  if (!bins && $('display').value === 'bars') $('display').value = 'series'
   $('metricLabel').hidden = f
   $('statLabel').hidden = !f
   $('seriesTools').hidden = f
@@ -184,7 +186,7 @@ function renderTimeline() {
     : bins
       ? 'Totals in non-overlapping calendar bins.'
       : 'Average per calendar month in each trailing window.'
-  if (!f && $('display').value === 'area')
+  if (!f && $('display').value !== 'series')
     $('chartExplain').textContent += ' The stack totals the selected series.'
   const keys = f ? ['feature'] : [...selected]
   drawChart(res.points, keys, f)
@@ -221,7 +223,9 @@ function renderTimeline() {
   }
 }
 function drawChart(points, keys, f, activeIndex = points.length - 1) {
-  const area = !f && $('display').value === 'area'
+  const area = $('display').value === 'area'
+  const binned = $('mode').value === 'bins',
+    bars = $('display').value === 'bars' && binned
   const W = Math.max(
       200,
       Math.round($('chart').getBoundingClientRect().width) || 1060,
@@ -249,12 +253,11 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
   }
   let low = Math.min(0, ...all.map((v) => v.lo ?? v.y)),
     high = Math.max(0, ...all.map((v) => v.hi ?? v.y))
-  const layers = area ? stackLayers(points, keys) : []
+  const layers = !f && (area || bars) ? stackLayers(points, keys) : []
   if (layers.length) high = Math.max(0, ...layers.at(-1).map((p) => p.upper))
   if (high === low) high = low + 1
-  const bars = !f && $('mode').value === 'bins'
   const x = (i) =>
-      bars
+      binned
         ? L + ((i + 0.5) * pw) / points.length
         : points.length === 1
           ? L + pw / 2
@@ -306,10 +309,11 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
       '</text>'
   }
   const bands = layers.map((layer) =>
-    bandGeometry(layer, x, y, L, L + pw, bars),
+    bandGeometry(layer, x, y, L, L + pw, binned),
   )
+  let featureLabelWeight = 0
   keys.forEach((k, ki) => {
-    if (area) {
+    if (!f && area) {
       const band = bands[ki]
       svg +=
         '<polygon class="stack-area" points="' +
@@ -322,42 +326,103 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
       return
     }
     if (bars) {
-      const slot = pw / points.length,
-        width = (slot * 0.84) / keys.length
+      const width = (pw / points.length) * 0.82
       points.forEach((p, i) => {
-        const v = p.values.get(k)
-        if (v)
+        const value = p.values.get(k)
+        if (!value) return
+        const { lower, upper } = f
+          ? { lower: 0, upper: value.y }
+          : layers[ki][i]
+        const left = x(i) - width / 2
+        svg +=
+          '<rect class="bin-bar" x="' +
+          left +
+          '" width="' +
+          width +
+          '" y="' +
+          Math.min(y(lower), y(upper)) +
+          '" height="' +
+          Math.abs(y(lower) - y(upper)) +
+          '" fill="' +
+          colors[ki] +
+          '" stroke="white" stroke-width=".45"/>'
+        if (f) {
           svg +=
-            '<rect x="' +
-            (x(i) - slot * 0.42 + ki * width) +
-            '" y="' +
-            y(v.y) +
+            '<rect class="bin-spread" x="' +
+            left +
             '" width="' +
             width +
+            '" y="' +
+            y(value.hi) +
             '" height="' +
-            Math.max(0, y(0) - y(v.y)) +
-            '" fill="' +
-            colors[ki] +
-            '"/>'
+            (y(value.lo) - y(value.hi)) +
+            '" fill="#56B4E9" opacity=".36"/>'
+          svg +=
+            '<path d="M' +
+            x(i) +
+            ' ' +
+            y(value.hi) +
+            'V' +
+            y(value.lo) +
+            ' M' +
+            left +
+            ' ' +
+            y(value.y) +
+            'h' +
+            width +
+            '" stroke="#1a3750" fill="none"/>'
+        }
       })
       return
     }
     let run = []
     const flush = () => {
       if (!run.length) return
-      const line = run.map(([i, v]) => x(i) + ',' + y(v.y)).join(' ')
+      let line = run.map(([i, v]) => [x(i), y(v.y)].join(',')).join(' ')
       if (f) {
-        const polygon = [
-          ...run.map(([i, v]) => x(i) + ',' + y(v.hi)),
-          ...run
-            .slice()
-            .reverse()
-            .map(([i, v]) => x(i) + ',' + y(v.lo)),
-        ]
+        const first = run[0][0],
+          last = run.at(-1)[0],
+          slot = pw / points.length
+        const step = binned && area
+        const left = step
+          ? L + first * slot
+          : points.length === 1
+            ? L
+            : Math.max(L, x(first) - (first === last ? 2 : 0))
+        const right = step
+          ? L + (last + 1) * slot
+          : points.length === 1
+            ? L + pw
+            : Math.min(L + pw, x(last) + (first === last ? 2 : 0))
+        const geometry = (values) =>
+          bandGeometry(values, (i) => x(run[i][0]), y, left, right, step)
+        if (area) {
+          const fill = geometry(run.map(([, v]) => ({ lower: 0, upper: v.y })))
+          svg +=
+            '<polygon class="feature-area" points="' +
+            bandPolygon(fill) +
+            '" fill="' +
+            colors[ki] +
+            '" opacity=".28"/>'
+          line = fill.map((p) => [p.x, p.top].join(',')).join(' ')
+          const band = fill.map((p) => ({
+            x: p.x,
+            top: Math.min(p.top, p.bottom),
+            bottom: Math.max(p.top, p.bottom),
+          }))
+          const weight = band.reduce((total, p) => total + p.bottom - p.top, 0)
+          if (!bands.length || weight > featureLabelWeight) {
+            bands[0] = band
+            featureLabelWeight = weight
+          }
+        }
+        const spread = geometry(
+          run.map(([, v]) => ({ lower: v.lo, upper: v.hi })),
+        )
         svg +=
-          '<polygon points="' +
-          polygon.join(' ') +
-          '" fill="#56B4E9" opacity=".28"/>'
+          '<polygon class="feature-spread" points="' +
+          bandPolygon(spread) +
+          '" fill="#56B4E9" opacity=".32"/>'
       }
       svg +=
         '<polyline fill="none" stroke-dasharray="' +
@@ -426,7 +491,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
     const rect = $('chart').firstElementChild.getBoundingClientRect()
     const fraction = (((e.clientX - rect.left) / rect.width) * W - L) / pw
     selectPoint(
-      bars
+      binned
         ? Math.floor(fraction * points.length)
         : Math.round(fraction * (points.length - 1)),
     )

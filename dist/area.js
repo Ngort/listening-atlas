@@ -36,6 +36,7 @@ export function bandPolygon(band) {
 }
 
 function bandAt(band, x) {
+  if (x < band[0].x || x > band.at(-1).x) return { x, top: 0, bottom: 0 }
   let i = 0
   while (i + 1 < band.length && band[i + 1].x <= x) i++
   const a = band[i],
@@ -61,6 +62,7 @@ function overlaps(a, b) {
 // Measure clearance across the entire label, including sharp changes at bin edges.
 export function placeLabels(bands, widths, bounds) {
   const { left, right, top, bottom } = bounds
+  const anchors = []
   const placed = [],
     pending = []
   bands.forEach((band, i) => {
@@ -97,6 +99,7 @@ export function placeLabels(bands, widths, bounds) {
       )
         best = { ...box, clearance }
     }
+    if (anchor) anchors.push({ i, width, anchor })
     if (best) placed.push(best)
     else if (anchor) pending.push({ i, width, anchor })
   })
@@ -121,6 +124,16 @@ export function placeLabels(bands, widths, bounds) {
       }
     }
     if (best) placed.push(best)
+  }
+  if (placed.length < anchors.length) {
+    // At narrow widths, reserve a collision-free row for every visible layer.
+    const rows = anchors.sort((a, b) => a.anchor.y - b.anchor.y)
+    const step = (bottom - top) / rows.length
+    return rows.map((item, j) => ({
+      ...item,
+      x: clamp(item.anchor.x, left + item.width / 2, right - item.width / 2),
+      y: top + (j + 0.5) * step,
+    }))
   }
   return placed
 }

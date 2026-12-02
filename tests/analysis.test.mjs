@@ -103,3 +103,63 @@ test('co-credit edges count distinct recordings across editions, including recor
   const result = neighbors(data, mapIndex(data, idx), 0, 'credit', 10)
   assert.deepEqual(result, [{ other: 1, score: 1, detail: '1 shared track' }])
 })
+
+test('area and bar stacks share cumulative bin boundaries', async () => {
+  const { stackLayers, bandGeometry } = await import('../dist/area.js')
+  const rows = [
+    new Map([
+      ['A', { y: 3 }],
+      ['B', { y: 2 }],
+    ]),
+    new Map([['B', { y: 7 }]]),
+  ].map((values) => ({ values }))
+  const layers = stackLayers(rows, ['A', 'B'])
+  assert.deepEqual(layers[1], [
+    { lower: 3, upper: 5 },
+    { lower: 0, upper: 7 },
+  ])
+  assert.deepEqual(
+    bandGeometry(
+      layers[1],
+      () => 0,
+      (v) => 10 - v,
+      0,
+      100,
+      true,
+    ),
+    [
+      { x: 0, top: 5, bottom: 7 },
+      { x: 50, top: 5, bottom: 7 },
+      { x: 50, top: 3, bottom: 10 },
+      { x: 100, top: 3, bottom: 10 },
+    ],
+  )
+})
+
+test('ten thin layers retain distinct labels after a width change', async () => {
+  const { placeLabels } = await import('../dist/area.js')
+  for (const width of [280, 900]) {
+    const bands = Array.from({ length: 10 }, (_, i) =>
+      [0, width].map((x) => ({ x, top: 150 + i, bottom: 151 + i })),
+    )
+    const boxes = placeLabels(bands, Array(10).fill(130), {
+      left: 0,
+      right: width,
+      top: 0,
+      bottom: 300,
+    })
+    assert.equal(boxes.length, 10)
+    for (const [i, a] of boxes.entries()) {
+      assert.ok(a.x >= a.width / 2 && a.x <= width - a.width / 2)
+      assert.ok(
+        boxes
+          .slice(i + 1)
+          .every(
+            (b) =>
+              Math.abs(a.x - b.x) >= (a.width + b.width) / 2 ||
+              Math.abs(a.y - b.y) >= 20,
+          ),
+      )
+    }
+  }
+})
