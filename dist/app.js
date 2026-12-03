@@ -1,5 +1,9 @@
-import { studies, configureStudies, loadAsset } from './studies.js'
-import { configureFavorites, showFavorites, notice } from './favorites.js?v=d88639791863'
+import { studies, configureStudies, loadAsset } from './studies.js?v=5dabb4724b25'
+import {
+  configureFavorites,
+  showFavorites,
+  notice,
+} from './favorites.js?v=d88639791863'
 import { downloadPlot } from './export.js'
 import {
   stackLayers,
@@ -20,7 +24,7 @@ import {
   mapIndex,
   neighbors,
   sum,
-} from './analysis.js?v=36cd179a4420'
+} from './analysis.js?v=a6bb3ea630c4'
 const $ = (id) => document.getElementById(id)
 // Okabe–Ito hues with neutral and deep-purple extensions for ten series.
 const colors = [
@@ -142,6 +146,18 @@ function updateChartMenu(preferred = $('display').value) {
   menu.disabled = choices.length === 1
 }
 
+function updateRankScale() {
+  const allowed = $('display').value === 'series' && !feature()
+  for (const id of ['scale', 'categoryScale']) {
+    const menu = $(id)
+    const option = menu.querySelector('option[value="rank"]')
+    if (allowed && !option) menu.add(new Option('Rank', 'rank'))
+    if (!allowed && option) {
+      if (menu.value === 'rank') menu.value = id === 'scale' ? 'raw' : 'all'
+      option.remove()
+    }
+  }
+}
 function setGeographicParents() {
   const by = group()
   const show = by === 'country' || by === 'subregion'
@@ -229,6 +245,7 @@ function renderTimeline() {
     bins = $('mode').value === 'bins',
     stat = $('stat').value
   if (!$('display').value) $('display').value = 'series'
+  updateRankScale()
   const cat = category()
   $('scaleLabel').hidden = f || cat
   $('categoryScaleLabel').hidden = !cat
@@ -323,6 +340,12 @@ function renderTimeline() {
   if (!f && scale === 'selected')
     $('chartExplain').textContent +=
       ' Selected series sum to 100% in each period with listening.'
+  if (scale === 'rank' && !f) {
+    $('chartTitle').textContent =
+      'Rank by ' + (cat ? 'measured plays' : title.toLowerCase())
+    $('chartExplain').textContent =
+      'Each selected series is ranked against all series with qualifying listening in the period. Ties share a rank. Ranks below the top ten and periods without a signal share the bottom row.'
+  }
   const keys = f ? ['feature'] : [...selected]
   drawChart(res.points, keys, f)
   $('coverage').textContent =
@@ -378,7 +401,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
       Math.round($('chart').getBoundingClientRect().width) || 1060,
     ),
     H = area ? 360 : 300,
-    L = W < 500 ? 48 : 72,
+    L = !f && currentScale() === 'rank' ? 114 : W < 500 ? 48 : 72,
     R = 20,
     T = 18,
     B = 40,
@@ -402,7 +425,12 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
     high = Math.max(0, ...all.map((v) => v.hi ?? v.y))
   const layers = !f && (area || bars) ? stackLayers(points, keys) : []
   if (layers.length) high = Math.max(0, ...layers.at(-1).map((p) => p.upper))
-  const percentage = !f && currentScale() !== 'raw'
+  const ranking = !f && currentScale() === 'rank'
+  if (ranking) {
+    low = 1
+    high = 11
+  }
+  const percentage = !f && ['all', 'selected'].includes(currentScale())
   if (percentage) high = 100
   if (high === low) high = low + 1
   const x = (i) =>
@@ -411,14 +439,15 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
         : points.length === 1
           ? L + pw / 2
           : L + (i * pw) / (points.length - 1),
-    y = (v) => T + ((high - v) / (high - low)) * ph
+    y = (v) => T + ((ranking ? v - low : high - v) / (high - low)) * ph
   const fmt = (v) =>
     Math.abs(v) >= 10000
       ? format(v / 1000, 1) + 'k'
       : format(v, Math.abs(high - low) < 10 ? 2 : 1)
   let svg = ''
-  for (let j = 0; j <= 4; j++) {
-    const n = low + ((high - low) * j) / 4
+  const intervals = ranking ? 10 : 4
+  for (let j = 0; j <= intervals; j++) {
+    const n = low + ((high - low) * j) / intervals
     svg +=
       '<path d="M' +
       L +
@@ -431,7 +460,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
       '" y="' +
       (y(n) + 5) +
       '" text-anchor="end" font-size="14" fill="#53675e">' +
-      fmt(n) +
+      (ranking ? (n === 11 ? '&gt;10 / no signal' : '#' + n) : fmt(n)) +
       (percentage ? '%' : '') +
       '</text>'
   }
@@ -611,7 +640,7 @@ function drawChart(points, keys, f, activeIndex = points.length - 1) {
       bottom: H - B,
     })
   $('timelineActions').disabled = false
-  lastChart = { points, keys, f, x, width: W, low, high, index: null }
+  lastChart = { points, keys, f, x, width: W, low, high, ranking, index: null }
   const inspect = (e) => {
     if (!lastChart) return
     const rect = $('chart').firstElementChild.getBoundingClientRect()
@@ -692,7 +721,14 @@ function selectPoint(i) {
   const onlySelected = currentScale() === 'selected'
   const denominator = onlySelected ? p.selectedVolume : p.volume
   const entries = keys.map((k, index) => ({
-    name: named(k),
+    name:
+      currentScale() === 'rank'
+        ? named(k) +
+          ' · ' +
+          (p.values.get(k).rank === null
+            ? 'no signal'
+            : '#' + p.values.get(k).rank)
+        : named(k),
     amount: p.values.get(k).amount,
     color: colors[index],
   }))
@@ -724,7 +760,9 @@ function selectPoint(i) {
     ($('mode').value === 'rolling' ? ' per month' : '')
   if (!denominator) {
     $('readout').innerHTML =
-      heading + rail('', 'No qualifying listening in this period')
+      heading +
+      (currentScale() === 'rank' ? ' · No signal for any series.' : '') +
+      rail('', 'No qualifying listening in this period')
     return
   }
   const bar = [],
@@ -1191,8 +1229,45 @@ function applyField(id, value) {
     value = value < el.min ? el.min : value > el.max ? el.max : value
   el.value = value
 }
+function openRankTimeline(settings) {
+  if (settings) {
+    applyField('group', settings.by)
+    resetGroup(false)
+    for (const [id, value] of Object.entries({
+      mode: settings.mode,
+      window: settings.width,
+      metric: settings.metric,
+      threshold: settings.seconds,
+      from: settings.first,
+      to: settings.last,
+    }))
+      applyField(id, value)
+    selected = new Set(topSeries(rank, idx, group(), Number(settings.top) || 5))
+    if (
+      settings.active &&
+      rank.includes(settings.active) &&
+      !selected.has(settings.active)
+    ) {
+      if (selected.size >= 20) selected.delete([...selected].at(-1))
+      selected.add(settings.active)
+    }
+  } else if (feature()) {
+    $('group').value = '1'
+    resetGroup(false)
+  }
+  updateChartMenu('series')
+  updateRankScale()
+  $(category() ? 'categoryScale' : 'scale').value = 'rank'
+  window.history.replaceState(null, '', '#timeline')
+  route()
+  renderTimeline()
+  if (settings && lastChart)
+    selectPoint(Math.min(settings.cursor ?? 0, lastChart.points.length - 1))
+}
 async function openFavorite(preset) {
   const { page, settings } = preset
+  if (page === 'studies' && preset.study === 'ranks')
+    return openRankTimeline(settings)
   if (page === 'studies' && Object.hasOwn(studies, preset.study)) {
     location.hash = preset.study
     route()
@@ -1221,6 +1296,9 @@ async function openFavorite(preset) {
     resetGroup(false)
     for (const id of timelineFields) applyField(id, settings[id])
     updateChartMenu(settings.display)
+    updateRankScale()
+    applyField('scale', settings.scale)
+    applyField('categoryScale', settings.categoryScale)
     if (!feature()) {
       const current = new Map(rank.map((key) => [stableSeries(key), key]))
       selected = new Set(
@@ -1243,6 +1321,7 @@ async function openFavorite(preset) {
 function route() {
   notice('')
   const hash = location.hash.slice(1)
+  if (hash === 'ranks') return openRankTimeline()
   const study = Object.hasOwn(studies, hash)
   const page = study
     ? 'studies'
@@ -1368,7 +1447,16 @@ async function start() {
       $('mapTitle').textContent,
       $('mapKicker').textContent,
     )
-  $('group').onchange = resetGroup
+  $('group').onchange = () => {
+    const keepRank = lastChart?.ranking && !feature()
+    resetGroup(false)
+    if (keepRank) {
+      updateChartMenu('series')
+      updateRankScale()
+      $(category() ? 'categoryScale' : 'scale').value = 'rank'
+    }
+    renderTimeline()
+  }
   $('mode').onchange = () => {
     updateChartMenu()
     renderTimeline()

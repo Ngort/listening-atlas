@@ -343,3 +343,21 @@ test('artist geography rolls up one primary origin per play and keeps unresolved
     assert.deepEqual(topSeries(['Unknown', key], index, by, 5), [key])
   }
 })
+
+test('rank scale uses all competing series, preserves ties and distinguishes >10 from silence', () => {
+  const d = {
+    artists: Array.from({length:14},(_,i)=>['Artist '+i,[]]),
+    tracks: Array.from({length:14},(_,i)=>[i,i,null]),
+    records:[...Array.from({length:13},(_,i)=>[0,i,60000,i===1?15:15-i]),[2,13,60000,1]],
+    tags:[],featureNames:[]
+  }
+  const o={by:'artist',scale:'rank',start:0,end:2,width:1,mode:'bins',metric:'minutes',selected:new Set(['1','2','12','13'])}
+  const [first,empty,last]=timeline(d,indexArchive(d),o).points
+  assert.equal(first.values.get('1').rank,1)
+  assert.equal(first.values.get('2').rank,3)
+  assert.deepEqual(first.values.get('12'),{amount:3,rank:13,y:11})
+  assert.deepEqual(first.values.get('13'),{amount:0,rank:null,y:11})
+  assert.equal(first.selectedVolume,31)
+  assert.equal(empty.values.get('2').rank,null)
+  assert.equal(last.values.get('13').y,1)
+})

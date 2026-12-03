@@ -1,3 +1,4 @@
+import { competitionRanks } from './competition.js'
 import { groups } from './analysis.js'
 
 function weight(ms, count, metric, seconds) {
@@ -74,20 +75,7 @@ export function rankBins(
       for (const [key, value] of monthly[i - first])
         if (eligible.has(key)) add(totals, key, value)
     }
-    const sorted = [...totals].sort(
-      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-    )
-    const ranks = new Map()
-    let rank = 0,
-      previous = -Infinity
-    for (const [i, [key, value]] of sorted.entries()) {
-      if (Math.abs(previous - value) > 1e-9) {
-        rank = i + 1
-        previous = value
-      }
-      if (rank > top) break
-      ranks.set(key, rank)
-    }
+    const ranks = competitionRanks(totals, top)
     bins.push({ lo, hi, ranks })
   }
   return bins

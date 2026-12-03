@@ -32,4 +32,4 @@ python scripts/month_umap.py dist/archive.json.gz dist/month-map.json.gz
 python scripts/transitions.py /path/to/spotify-history dist/archive.json.gz dist/transitions.json.gz
 ```
 
-What changed compares listening shares or monthly averages and attributes each difference to artists or albums. Genre ranks use competition ranking independently in each bin or trailing window, with gaps when a genre leaves the selected ranks.
+What changed compares listening shares or monthly averages and attributes each difference to artists or albums. On the timeline, choose Line plot and the Rank scale to rank series in each bin or trailing window. Rank 1 is at the top. Ranks beyond 10 and periods with no qualifying listening share the bottom row.

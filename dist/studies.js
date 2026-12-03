@@ -16,11 +16,6 @@ export const studies = {
     'See which genres follow each other within listening sessions.',
     async () => (await import('./transitions.js')).mountTransitions,
   ],
-  ranks: [
-    'Genre ranks',
-    'Follow each genre’s position in your listening over time.',
-    async () => (await import('./ranks.js')).mountRanks,
-  ],
 }
 export async function loadAsset(file) {
   const response = await fetch(file, { cache: 'no-cache' })

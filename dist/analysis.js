@@ -1,3 +1,4 @@
+import { competitionRanks } from './competition.js'
 export const sum = (a) => a.reduce((x, y) => x + y, 0)
 const add = (map, k, v) => map.set(k, (map.get(k) || 0) + v)
 export function indexArchive(d) {
@@ -151,6 +152,7 @@ export function timeline(d, idx, o) {
     fi = feature ? Number(o.by.slice(2)) : -1,
     name = d.featureNames[fi],
     categorical = feature && isCategorical(name)
+  const ranking = o.scale === 'rank' && (!feature || categorical)
   let matched = 0,
     total = 0
   const monthly = idx.months.slice(o.start, o.end + 1).map((rows) => {
@@ -167,7 +169,7 @@ export function timeline(d, idx, o) {
           const category = categoryLabel(name, value)
           if (category === null) continue
           volume += n
-          if (o.selected.has(category)) add(bucket, category, n)
+          if (ranking || o.selected.has(category)) add(bucket, category, n)
         } else add(bucket, name === 'duration_ms' ? value / 60000 : value, n)
         matched += n
       } else {
@@ -179,7 +181,7 @@ export function timeline(d, idx, o) {
               : 0
         volume += amount
         for (const [key, w] of groups(d, idx, o.by, t)) {
-          if (o.selected.has(key)) add(bucket, key, w * amount)
+          if (ranking || o.selected.has(key)) add(bucket, key, w * amount)
         }
       }
     }
@@ -205,7 +207,9 @@ export function timeline(d, idx, o) {
     } else {
       const divisor = bins ? 1 : last - first + 1
       point.volume = volume / divisor
-      point.selectedVolume = sum([...agg.values()]) / divisor
+      point.selectedVolume =
+        sum([...o.selected].map((k) => agg.get(k) || 0)) / divisor
+      const ranks = ranking ? competitionRanks(agg) : null
       const base =
         o.scale === 'all'
           ? point.volume
@@ -214,6 +218,11 @@ export function timeline(d, idx, o) {
             : null
       for (const k of o.selected) {
         const amount = (agg.get(k) || 0) / divisor
+        if (ranks) {
+          const rank = ranks.get(k) ?? null
+          values.set(k, { amount, rank, y: Math.min(11, rank ?? 11) })
+          continue
+        }
         values.set(k, {
           amount,
           y: base === null ? amount : base > 0 ? (amount / base) * 100 : 0,
