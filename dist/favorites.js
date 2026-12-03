@@ -9,13 +9,13 @@ export function showFavorites(open) {
     for (const key of Object.keys(window.localStorage)) {
       if (!key.startsWith(prefix)) continue
       const item = JSON.parse(window.localStorage.getItem(key))
-      if (item && ['map', 'timeline'].includes(item.plot?.page))
+      if (item && ['map', 'timeline', 'studies'].includes(item.plot?.page))
         saved.push([key, item])
     }
     saved.sort((a, b) => b[1].created - a[1].created)
     if (!saved.length)
       list.textContent =
-        'Choose Save favorite on a timeline or artist map to add your first preset.'
+        'Choose Save favorite on a plot to add your first preset.'
     for (const [key, item] of saved) {
       const row = document.createElement('div')
       row.className = 'favorite-row'
@@ -61,7 +61,7 @@ export function notice(message) {
 export function configureFavorites(capture) {
   const dialog = $('favoriteDialog')
   let plot
-  for (const page of ['timeline', 'map']) {
+  for (const page of ['timeline', 'map', 'studies']) {
     $(page + 'Save').onclick = () => {
       plot = capture(page)
       $('favoriteName').value = plot.summary.slice(0, 120)

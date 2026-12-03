@@ -797,3 +797,77 @@ nav {
 #saveError:empty {
   display: none;
 }
+
+.study-toolbar,
+.study-inline,
+.rank-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.study-toolbar {
+  justify-content: space-between;
+  margin: 1.1rem 0;
+}
+.study-toolbar nav {
+  flex-wrap: wrap;
+}
+.study-toolbar nav a {
+  padding: 0.4rem 0.7rem;
+}
+.study-body {
+  padding: 1rem 1.4rem 1.4rem;
+}
+.study-body p {
+  color: var(--secondary);
+  margin: 0.6rem 0 1rem;
+}
+.study-chart {
+  overflow-x: auto;
+}
+.study-chart svg {
+  display: block;
+  width: 100%;
+  min-width: 590px;
+  height: auto;
+  color: var(--ink);
+}
+.study-chart [data-pick],
+.study-chart [data-series] {
+  cursor: pointer;
+}
+.study-inline {
+  align-items: end;
+  margin: 1rem 0;
+}
+.study-inline label {
+  display: grid;
+  gap: 0.3rem;
+}
+.study-table {
+  overflow: auto;
+}
+.study-table th {
+  position: static;
+}
+.study-table tbody th {
+  background: white;
+}
+.study-table td,
+.study-table thead th {
+  text-align: right;
+  white-space: nowrap;
+}
+.study-table thead th:first-child {
+  text-align: left;
+}
+.rank-key button {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  padding: 0.3rem 0.6rem;
+}
+.rank-key button[aria-pressed='true'] {
+  background: #e5efdf;
+}

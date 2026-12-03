@@ -1,0 +1,79 @@
+.month-umap .umap-controls {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+.month-umap .umap-check {
+  align-self: end;
+  display: flex;
+  gap: 8px;
+  flex-direction: row;
+  align-items: center;
+  min-height: 42px;
+}
+.month-umap .umap-check input {
+  width: auto;
+}
+.month-umap .umap-frame {
+  min-width: 0;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f9fbf7;
+}
+.month-umap .umap-frame svg {
+  width: 100%;
+  display: block;
+}
+.month-umap .umap-frame svg:focus-visible {
+  outline: 3px solid #608b47;
+  outline-offset: -3px;
+}
+.month-umap .umap-point {
+  cursor: pointer;
+}
+.month-umap .umap-point:hover .umap-mark {
+  stroke: #192e29;
+  stroke-width: 2px;
+}
+.month-umap .umap-aside {
+  min-width: min(235px, 100%);
+}
+.month-umap .umap-aside h4 {
+  margin: 16px 0 5px;
+  color: var(--ink);
+  font-size: 0.94rem;
+}
+.month-umap .umap-summary {
+  margin: 4px 0;
+}
+.month-umap .umap-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  margin: 0;
+}
+.month-umap .umap-values dt {
+  overflow-wrap: anywhere;
+}
+.month-umap .umap-values dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.month-umap .umap-method summary {
+  color: var(--ink);
+}
+.month-umap .umap-method p {
+  margin-top: 6px;
+}
+.month-umap .umap-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+}
+@media (max-width: 850px) {
+  .month-umap .umap-frame {
+    align-self: stretch;
+  }
+}

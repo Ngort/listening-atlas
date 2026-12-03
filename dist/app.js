@@ -1,4 +1,5 @@
-import { configureFavorites, showFavorites, notice } from './favorites.js'
+import { studies, configureStudies, loadAsset } from './studies.js'
+import { configureFavorites, showFavorites, notice } from './favorites.js?v=d88639791863'
 import { downloadPlot } from './export.js'
 import {
   stackLayers,
@@ -93,7 +94,8 @@ let d,
   selected = new Set(),
   rank = [],
   artistId = 0,
-  lastChart
+  lastChart,
+  studyViews
 const monthDate = (m) =>
   new Date(Date.UTC(Math.floor((d.start + m) / 12), (d.start + m) % 12, 1))
 const date = (m) =>
@@ -1150,6 +1152,7 @@ function stableSeries(key) {
   return key
 }
 function capturePlot(page) {
+  if (page === 'studies') return studyViews.capture()
   const fields = page === 'map' ? mapFields : timelineFields
   const settings = Object.fromEntries(fields.map((id) => [id, $(id).value]))
   if (page === 'map')
@@ -1188,8 +1191,15 @@ function applyField(id, value) {
     value = value < el.min ? el.min : value > el.max ? el.max : value
   el.value = value
 }
-function openFavorite(preset) {
+async function openFavorite(preset) {
   const { page, settings } = preset
+  if (page === 'studies' && Object.hasOwn(studies, preset.study)) {
+    location.hash = preset.study
+    route()
+    const api = await studyViews.show(preset.study)
+    if (api && location.hash === '#' + preset.study) api.restore(settings)
+    return
+  }
   if (page === 'map') {
     const center = d.artists.findIndex(([name]) => name === preset.artist)
     if (settings.mapView === 'artist' && center < 0) {
@@ -1232,10 +1242,15 @@ function openFavorite(preset) {
 }
 function route() {
   notice('')
-  const page = ['map', 'genres', 'favorites'].includes(location.hash.slice(1))
-    ? location.hash.slice(1)
-    : 'timeline'
+  const hash = location.hash.slice(1)
+  const study = Object.hasOwn(studies, hash)
+  const page = study
+    ? 'studies'
+    : ['map', 'genres', 'favorites'].includes(hash)
+      ? hash
+      : 'timeline'
   const pages = {
+    studies: study ? studies[hash] : [],
     timeline: [
       'Listening timeline',
       'Trace the artists, genres and sounds that shaped your listening.',
@@ -1252,28 +1267,34 @@ function route() {
   }
   for (const key of Object.keys(pages)) $(key).hidden = key !== page
   document.querySelectorAll('nav a').forEach((a) => {
-    if (a.hash === '#' + page) a.setAttribute('aria-current', 'page')
+    if (
+      (a.id === 'analysisLink' && study) ||
+      a.hash === '#' + (study ? hash : page)
+    )
+      a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   })
   $('pageTitle').textContent = pages[page][0]
   $('intro').textContent = pages[page][1]
+  if (study) studyViews.show(hash)
   if (page === 'map') renderMap()
   if (page === 'genres') renderTags()
   if (page === 'favorites') showFavorites(openFavorite)
 }
 async function start() {
-  const response = await fetch('archive.json.gz', { cache: 'no-cache' })
-  if (!response.ok) throw Error('Archive unavailable')
-  const bytes = await response.arrayBuffer()
-  d =
-    new Uint8Array(bytes)[0] === 31
-      ? await new Response(
-          new Blob([bytes])
-            .stream()
-            .pipeThrough(new DecompressionStream('gzip')),
-        ).json()
-      : JSON.parse(new TextDecoder().decode(bytes))
+  d = await loadAsset('archive.json.gz')
   idx = indexArchive(d)
+  studyViews = configureStudies({
+    d,
+    idx,
+    date,
+    iso,
+    monthNum,
+    format,
+    esc,
+    colors,
+    loadAsset,
+  })
   const heard = new Set(d.tracks.map((t) => t[0]))
   idx.geography = { country: new Map(), subregion: new Map() }
   for (const i of heard) {

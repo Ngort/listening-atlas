@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#182b29" />
     <title>Listening Atlas</title>
-    <link rel="stylesheet" href="style.css?v=ebc4bb520909" />
+    <link rel="stylesheet" href="month-map.css?v=a47b2b80f5c9" />
+    <link rel="stylesheet" href="transitions.css?v=de2ebc86abf2" />
+    <link rel="stylesheet" href="style.css?v=3a688d022b9d" />
   </head>
   <body>
     <header>
@@ -15,6 +17,7 @@
         >
         <nav aria-label="Explore archive">
           <a href="#timeline">Timeline</a><a href="#map">Artist map</a
+          ><a href="#month-map" id="analysisLink">Analysis</a
           ><a href="#genres">Genre index</a><a href="#favorites">Favorites</a>
         </nav>
       </div>
@@ -277,6 +280,26 @@
           </div>
         </div>
       </section>
+      <section id="studies" hidden>
+        <div class="study-toolbar">
+          <nav aria-label="Analysis views">
+            <a href="#month-map">Month UMAP</a
+            ><a href="#changes">What changed?</a
+            ><a href="#transitions">Transitions</a
+            ><a href="#ranks">Genre ranks</a>
+          </nav>
+          <fieldset
+            id="studiesActions"
+            class="plot-actions"
+            aria-label="Analysis actions"
+            disabled
+          >
+            <button type="button" id="studiesExport">Export SVG</button
+            ><button type="button" id="studiesSave">Save favorite</button>
+          </fieldset>
+        </div>
+        <div class="panel" id="studyViews"></div>
+      </section>
       <section id="favorites" hidden>
         <div class="panel favorite-list" id="favoriteList"></div>
       </section>
@@ -307,6 +330,6 @@
         Listening Atlas <span>Personal music archive</span>
       </div>
     </footer>
-    <script type="module" src="app.js?v=f3070d521261"></script>
+    <script type="module" src="app.js?v=b505645d479b"></script>
   </body>
 </html>
