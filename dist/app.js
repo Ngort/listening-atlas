@@ -1,10 +1,14 @@
-import { studies, configureStudies, loadAsset } from './studies.js?v=5dabb4724b25'
+import {
+  studies,
+  configureStudies,
+  loadAsset,
+} from './studies.js?v=7b4f8046efb6'
 import {
   configureFavorites,
   showFavorites,
   notice,
 } from './favorites.js?v=d88639791863'
-import { downloadPlot } from './export.js'
+import { downloadPlot, enableCopy } from './export.js?v=d642f9d4d73d'
 import {
   stackLayers,
   bandGeometry,
@@ -1429,6 +1433,8 @@ async function start() {
   window.addEventListener('storage', () => {
     if (location.hash === '#favorites') showFavorites(openFavorite)
   })
+  enableCopy($('timelineCopy'), () => $('chart').querySelector('svg'))
+  enableCopy($('mapCopy'), () => $('network').querySelector('svg'))
   $('timelineExport').onclick = () =>
     downloadPlot(
       $('chart').querySelector('svg'),

@@ -871,3 +871,20 @@ nav {
 .rank-key button[aria-pressed='true'] {
   background: #e5efdf;
 }
+
+#copyDialog {
+  max-width: min(90vw, 70rem);
+  max-height: 90vh;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#copyDialog::backdrop {
+  background: rgb(25 46 41 / 35%);
+}
+#copyDialog img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem 0;
+}

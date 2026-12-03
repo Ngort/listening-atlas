@@ -7,7 +7,7 @@
     <title>Listening Atlas</title>
     <link rel="stylesheet" href="month-map.css?v=a47b2b80f5c9" />
     <link rel="stylesheet" href="transitions.css?v=de2ebc86abf2" />
-    <link rel="stylesheet" href="style.css?v=3a688d022b9d" />
+    <link rel="stylesheet" href="style.css?v=8d1231ffaca1" />
   </head>
   <body>
     <header>
@@ -132,6 +132,9 @@
                 aria-label="Timeline actions"
                 disabled
               >
+                <button type="button" aria-live="polite" id="timelineCopy">
+                  Copy image
+                </button>
                 <button type="button" id="timelineExport">Export SVG</button>
                 <button type="button" id="timelineSave">Save favorite</button>
               </fieldset>
@@ -226,6 +229,9 @@
                   aria-label="Map actions"
                   disabled
                 >
+                  <button type="button" aria-live="polite" id="mapCopy">
+                    Copy image
+                  </button>
                   <button type="button" id="mapExport">Export SVG</button>
                   <button type="button" id="mapSave">Save favorite</button>
                 </fieldset>
@@ -293,6 +299,9 @@
             aria-label="Analysis actions"
             disabled
           >
+            <button type="button" aria-live="polite" id="studiesCopy">
+              Copy image
+            </button>
             <button type="button" id="studiesExport">Export SVG</button
             ><button type="button" id="studiesSave">Save favorite</button>
           </fieldset>
@@ -302,6 +311,12 @@
       <section id="favorites" hidden>
         <div class="panel favorite-list" id="favoriteList"></div>
       </section>
+      <dialog id="copyDialog" aria-labelledby="copyTitle">
+        <h3 id="copyTitle">Copy plot image</h3>
+        <p>Right-click or touch and hold the image, then choose Copy Image.</p>
+        <img alt="Current plot ready to copy" />
+        <form method="dialog"><button>Done</button></form>
+      </dialog>
       <dialog id="favoriteDialog" aria-labelledby="favoriteDialogTitle">
         <form id="favoriteForm">
           <h3 id="favoriteDialogTitle">Save favorite</h3>
@@ -329,6 +344,6 @@
         Listening Atlas <span>Personal music archive</span>
       </div>
     </footer>
-    <script type="module" src="app.js?v=6fcb22844bd7"></script>
+    <script type="module" src="app.js?v=df805add509f"></script>
   </body>
 </html>

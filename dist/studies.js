@@ -1,4 +1,4 @@
-import { downloadPlot } from './export.js'
+import { downloadPlot, enableCopy } from './export.js?v=d642f9d4d73d'
 
 export const studies = {
   'month-map': [
@@ -77,6 +77,9 @@ export function configureStudies(ctx) {
     sync()
     return panel.ready
   }
+  enableCopy(document.getElementById('studiesCopy'), () =>
+    loaded.get(current)?.node.querySelector('svg'),
+  )
   document.getElementById('studiesExport').onclick = () => {
     const svg = loaded.get(current)?.node.querySelector('svg')
     if (svg)
